@@ -22,7 +22,9 @@ export type Article = {
   abstract: string
   seenAt?: string
 }
-export type Settings = { pollMinutes: number; perSource: number; summariser: string }
+/** Who the pitch note is written for, and what they sell. */
+export type Company = { name: string; offer: string }
+export type Settings = { pollMinutes: number; perSource: number; summariser: string; company?: Partial<Company> }
 export type Config = { v: 1; sources: Source[]; settings: Settings }
 export type FeedFile = {
   v: 1
@@ -47,6 +49,8 @@ export function refresh(job: {
   fetchText: (url: string) => Promise<string>
   pause?: (ms: number) => Promise<unknown>
   onProgress?: (index: number, total: number, source: Source | null) => void
+  /** The feed as it stands: journals already in it share one request for what is new since it was fetched. */
+  feed?: FeedFile | null
 }): Promise<Fetched>
 export function allFailed(fetched: Fetched): boolean
 export function mergeFeed(feed: FeedFile | null, fetched: Fetched, sources: Source[], now: number): { feed: FeedFile; added: number }
@@ -54,6 +58,9 @@ export function inDomain(articles: Article[], sources: Source[], domain: string)
 export function domainsOf(sources: Source[]): string[]
 export function summaryPrompt(article: Article, source: Source | undefined): string
 export function digestPrompt(title: string, articles: Article[], sources: Source[]): string
+export const COMPANY: Company
+export function pitchPrompt(company: Company, scope: string, articles: Article[], sources: Source[]): string
+export function pitchMarkdown(name: string, scope: string, text: string): string
 export function issueMarkdown(title: string, digest: string, articles: Article[], sources: Source[], now: number): string
 export function timeAgo(iso: string, now: number): string
 export function isDue(feed: FeedFile | null, settings: Settings, now: number): boolean
