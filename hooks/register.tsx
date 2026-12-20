@@ -533,7 +533,7 @@ export const register: Register = on => {
         {status}
         {papers.length === 0 && (
           <Text dimColor>
-            No papers here yet. Refresh fetches {live} feeds one at a time, which takes about a minute.
+            No papers here yet. The first Refresh asks {live} feeds one at a time and takes a few minutes.
           </Text>
         )}
         {papers.slice(page * ROWS, page * ROWS + ROWS).map(article => (

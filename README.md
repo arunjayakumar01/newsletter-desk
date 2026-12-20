@@ -18,12 +18,7 @@ From a shell:
 claude plugin install newsletter --marketplace arunjayakumar01/newsletter-desk
 ```
 
-An older Claude Code answers `unknown option '--marketplace'`. There, use two commands:
-
-```
-claude plugin marketplace add arunjayakumar01/newsletter-desk
-claude plugin install newsletter@newsletter-desk
-```
+It needs a recent Claude Code. It was checked on 2.1.352 and 2.1.353. On 2.1.282 the install line answers `unknown option '--marketplace'` and the pane opens blank. If you see either, run `claude update` and install again.
 
 In the Claude desktop app, where `/plugin` does not run: click **+** next to the prompt box, then **Plugins**, then **Add marketplace** with `arunjayakumar01/newsletter-desk`, then **Add plugin**.
 
