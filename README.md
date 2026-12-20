@@ -18,6 +18,13 @@ From a shell:
 claude plugin install newsletter --marketplace arunjayakumar01/newsletter-desk
 ```
 
+An older Claude Code answers `unknown option '--marketplace'`. There, use two commands:
+
+```
+claude plugin marketplace add arunjayakumar01/newsletter-desk
+claude plugin install newsletter@newsletter-desk
+```
+
 In the Claude desktop app, where `/plugin` does not run: click **+** next to the prompt box, then **Plugins**, then **Add marketplace** with `arunjayakumar01/newsletter-desk`, then **Add plugin**.
 
 To move to a newer version later, update the plugin the same way you installed it.
@@ -33,6 +40,19 @@ To move to a newer version later, update the plugin the same way you installed i
 
 The cover pictures draw in the Claude desktop app and in terminals that show images (kitty, Ghostty, iTerm2). Elsewhere the pane works the same without them.
 
+## The desktop app
+
+The same desk also comes as an app with its own window, on Mac, Windows and Linux. It is a page on claude.ai, and it opens only for people its owner has shared it with.
+
+1. In the Claude desktop app, open the pane with `/newsletter` and press **Open the desktop app**. If the page was shared with you as a link, open that link in the Claude desktop app instead.
+2. On the page, press **Install as app** and approve the install. The desk gets its own window and icon.
+3. In the app, press **Turn on live feeds** and allow access. It then fetches the journals itself and checks again on a timer.
+4. To launch it later, start it from its icon, or open the page again and press **Open the app**.
+
+The app and the pane keep their papers in the same folder, `~/.claude/newsletter/`, so both show the same feed, briefings and pitch notes.
+
+If the page shows no install button, it was opened in a browser: open its link in the Claude desktop app. If the app says full access is not available, the page came from outside your organisation. It then shows a built-in snapshot of the feed and can still write briefings and pitch notes.
+
 ## What it does on your computer
 
 - **Files:** it keeps its source list, your company profile and its papers in `~/.claude/newsletter/` (`config.json`, `feed.json`, and saved briefings and pitch notes in `issues/`).
@@ -42,4 +62,17 @@ The cover pictures draw in the Claude desktop app and in terminals that show ima
 
 Of the 128 sources, 105 have a feed. The other 23 are annual reports and magazines that publish no feed; they are listed but never fetched.
 
-The pane's **Open the desktop app** link goes to a companion page on claude.ai. It opens only for people its owner has shared it with.
+## Uninstall
+
+```
+claude plugin uninstall newsletter@newsletter-desk
+claude plugin marketplace remove newsletter-desk
+```
+
+The first command removes the pane. The second forgets this repository as a place to install from. If you installed for one project, add `--scope project` or `--scope local` to the first.
+
+Your data stays. `~/.claude/newsletter/` keeps the source list, your company profile, the papers and any saved briefings and pitch notes, and the desktop app uses the same folder. Delete it only if you want those gone:
+
+```
+rm -r ~/.claude/newsletter
+```
