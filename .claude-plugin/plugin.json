@@ -1,6 +1,6 @@
 {
   "name": "newsletter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A newsletter desk beside the chat: new papers from your journals under a cover for each sector, refreshed on a timer, briefed by Claude and read for sales openings.",
   "types": "./types/index.d.ts"
 }
