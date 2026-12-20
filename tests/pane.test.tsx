@@ -43,6 +43,29 @@ const CROSSREF = JSON.stringify({
   },
 })
 
+const FEED = `${HOME}/.claude/newsletter/feed.json`
+const ONE_PAPER = JSON.stringify({
+  v: 1,
+  fetchedAt: '2026-12-19T05:00:00Z',
+  articles: [
+    {
+      id: '10.1/abc',
+      sourceId: 'agricultural-systems',
+      title: 'Biochar for sustainable agriculture',
+      link: 'https://doi.org/10.1/abc',
+      date: '2026-12-19T04:00:00Z',
+      authors: '',
+      abstract: '',
+    },
+  ],
+  summaries: {},
+  digests: {},
+  errors: {},
+})
+/** A PNG of one pixel: the engine refuses a pane whose picture does not begin as a PNG does. */
+const COVER = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+const PITCH = '# Openings in soil carbon\n\n### Biochar for sustainable agriculture\n- Lead: a farm lender.'
+
 /** Stands for the engine: a disk held in a Map, a clock the test moves, a network that answers Crossref. */
 function machine(on: On, files: Map<string, string>) {
   mock.env(on, { HOME })
@@ -56,7 +79,27 @@ function machine(on: On, files: Map<string, string>) {
     value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
   }))
   on('fs.exists', (_, e) => ({ value: files.has(e.path) }))
-  on('fs.read', (_, e) => ({ value: files.get(e.path) ?? '' }))
+  // A cover is read as bytes. This disk holds a sound picture for all sectors and a damaged one
+  // for Agriculture; any other is missing.
+  on('fs.read', (_, e) => {
+    if (e.as !== 'bytes') return { value: files.get(e.path) ?? '' }
+    if (e.path.endsWith('/covers/all.png')) return { value: { base64: COVER } }
+    if (e.path.endsWith('/covers/agriculture.png')) return { value: { base64: 'bm90IGEgcG5n' } }
+
+    return { deny: `no such file: ${e.path}` }
+  })
+  const prompts: string[] = []
+  on('model.complete', (_, e) => {
+    prompts.push(e.prompt)
+
+    return {
+      value: {
+        isAnswered: true,
+        text: PITCH,
+        usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    }
+  })
   on('fs.stat', (_, e) => ({
     value: { kind: 'file', size: 1, mtimeMs: (files.get(e.path) ?? '').length, isLink: false, version: 1 },
   }))
@@ -77,8 +120,44 @@ function machine(on: On, files: Map<string, string>) {
     return { value: { status: 200, ok: true, headers: {}, text: CROSSREF } }
   })
 
-  return { clock, fetched }
+  return { clock, fetched, prompts }
 }
+
+test('a sector whose cover is damaged borrows the one for all sectors, and Pitch writes for the saved company', async ($, on) => {
+  const config = JSON.parse(ONE_JOURNAL)
+  config.settings.company = { name: 'Acme' }
+  const files = new Map([
+    [CONFIG, JSON.stringify(config)],
+    [FEED, ONE_PAPER],
+  ])
+  const { clock, prompts } = machine(on, files)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // A phone draws a picture's words, never the picture, so it gets none.
+  const phone = await $.ui.mount({ ...PANE, surface: 'mobile' })
+  expect(await phone.find({ type: 'Image' })).toBeUndefined()
+  await phone.unmount()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.select({ key: 'domain', value: 'Agriculture' })
+  // The banner is four to one, so on 60 columns of cells twice as tall as wide it takes 8 rows.
+  const drawn = await ui.drawn()
+  expect(drawn.type === 'Box' && drawn.children?.[0]).toMatchObject({
+    type: 'Image',
+    props: { source: { png: COVER }, columns: 60, rows: 8 },
+  })
+
+  await ui.press({ key: 'pitch' })
+  await ui.press({ key: 'write' })
+  await clock.settle()
+
+  // The name comes from the saved profile, what it sells from the default one.
+  expect(prompts[0]).toMatch(/About Acme: A climate fintech company/)
+  expect(prompts[0]).toMatch(/\(Agriculture\)/)
+  expect(JSON.parse(files.get(FEED) ?? '{}').digests['pitch:Agriculture'].text).toBe(PITCH)
+  expect((await ui.find({ key: 'paper:10.1/abc' }))?.text).toMatch(/Open the paper: Biochar/)
+  await ui.unmount()
+})
 
 test('a damaged config file is reported and left as it is', async ($, on) => {
   const damaged = '{"v":1,"sources":['

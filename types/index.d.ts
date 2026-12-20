@@ -1,6 +1,6 @@
 /** What the pane shows. The papers themselves live in the shared folder, not here. */
 export type View = {
-  screen: 'feed' | 'article' | 'brief' | 'sources'
+  screen: 'feed' | 'article' | 'brief' | 'pitch' | 'sources'
   /** A domain's name, or '' for every domain. */
   domain: string
   page: number
