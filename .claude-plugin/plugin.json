@@ -1,0 +1,6 @@
+{
+  "name": "newsletter",
+  "version": "0.1.0",
+  "description": "A newsletter desk beside the chat: new papers from your journals, refreshed on a timer and briefed by Claude.",
+  "types": "./types/index.d.ts"
+}

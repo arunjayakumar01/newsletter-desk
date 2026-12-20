@@ -1,0 +1,464 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { View } from '../types'
+// core.js is the feed engine, which the desktop app page runs too.
+// sources.js is the list a new install starts from.
+import * as core from './core.js'
+import type { Article, Config, FeedFile } from './core.js'
+import { SOURCES } from './sources.js'
+
+const PANE = 'newsletter'
+const TITLE = 'Newsletter desk'
+/** The glass desktop app: the same engine as an installable artifact. */
+const APP_URL = 'https://claude.ai/artifact/PUPYtKESyroerdzYej8UGa'
+const AGENT = 'newsletter-desk/0.1'
+const ROWS = 8
+const EMPTY: FeedFile = { v: 1, fetchedAt: '', articles: [], summaries: {}, digests: {}, errors: {} }
+
+// Change the tag when View's fields change: it declines what an earlier
+// version stored, which outlives a reload.
+const view = atom(
+  { plugin: 'newsletter', key: 'view' } as const,
+  { screen: 'feed', domain: '', page: 0, articleId: '', busy: '', progress: 0, note: '', rev: 0 },
+  { shape: 'view-1' },
+)
+
+/**
+ * The shared folder as last read. The desktop app reads and writes the same
+ * two files, so this is a cache, not the truth: `seen` holds each file's
+ * modified time and the timer reloads when either moves.
+ */
+type Disk = { folder: string; config: Config; feed: FeedFile; seen: { config: number; feed: number } }
+let disk: Disk | undefined
+let isRefreshing = false
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const patch = ($: EngineInterface, change: Partial<View>) => update($, view, now => ({ ...now, ...change }))
+const redraw = ($: EngineInterface, change: Partial<View> = {}) =>
+  update($, view, now => ({ ...now, ...change, rev: now.rev + 1 }))
+
+/** Missing reads as undefined. A file that is there but not JSON throws, so it is never overwritten with defaults. */
+async function readJson<T>($: EngineInterface, path: string): Promise<T | undefined> {
+  if (!(await $.fs.exists(path))) return undefined
+  return JSON.parse(await $.fs.read(path)) as T
+}
+
+/** Written beside the file, then renamed over it, so the app never reads half a file. */
+async function writeJson($: EngineInterface, path: string, value: unknown) {
+  await $.fs.write(`${path}.tmp`, JSON.stringify(value))
+  await $.fs.rename(`${path}.tmp`, path)
+}
+
+const modified = async ($: EngineInterface, path: string) =>
+  (await $.fs.exists(path)) ? (await $.fs.stat(path)).mtimeMs : 0
+
+async function load($: EngineInterface): Promise<Disk> {
+  // ponytail: HOME only, so macOS and Linux. Read USERPROFILE too if this goes to Windows.
+  const home = await $.env.get('HOME')
+  if (!home) throw new Error('HOME is not set, so there is nowhere to keep the feed.')
+  const folder = `${home}/${core.FOLDER}`
+  await $.process.run(['mkdir', '-p', `${folder}/issues`])
+  const config = (await readJson<Config>($, `${folder}/config.json`)) ?? {
+    v: 1,
+    sources: SOURCES,
+    settings: core.DEFAULT_SETTINGS,
+  }
+  const feed = (await readJson<FeedFile>($, `${folder}/feed.json`)) ?? EMPTY
+  disk = {
+    folder,
+    config,
+    feed,
+    seen: {
+      config: await modified($, `${folder}/config.json`),
+      feed: await modified($, `${folder}/feed.json`),
+    },
+  }
+  return disk
+}
+
+async function save($: EngineInterface, name: 'config' | 'feed') {
+  if (!disk) return
+  const path = `${disk.folder}/${name}.json`
+  await writeJson($, path, disk[name])
+  disk.seen[name] = await modified($, path)
+}
+
+/** Every change starts from what is on disk now, since the app may have written since we read. */
+async function changeConfig($: EngineInterface, change: (config: Config) => Config) {
+  const latest = await load($)
+  latest.config = change(latest.config)
+  await save($, 'config')
+  await redraw($)
+}
+
+async function runRefresh($: EngineInterface) {
+  if (isRefreshing) return
+  isRefreshing = true
+  let note = ''
+  try {
+    const { config } = disk ?? (await load($))
+    await patch($, { busy: 'Refreshing', progress: 0, note: '' })
+    const fetched = await core.refresh({
+      sources: config.sources,
+      perSource: config.settings.perSource,
+      pause: ms => $.clock.sleep(ms),
+      fetchText: async url => {
+        const response = await $.http.fetch(url, { headers: { 'User-Agent': AGENT }, timeoutMs: 30000 })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.text
+      },
+      onProgress: (index, total) => {
+        if (index % 5 === 0) void patch($, { progress: total ? index / total : 1 })
+      },
+    })
+    if (core.allFailed(fetched)) {
+      note = 'No feed answered. Check the connection, then refresh again.'
+    } else {
+      const latest = await load($)
+      const merged = core.mergeFeed(latest.feed, fetched, latest.config.sources, await $.clock.now())
+      latest.feed = merged.feed
+      await save($, 'feed')
+      $.ui.toast(merged.added ? `${TITLE}: ${merged.added} new papers` : `${TITLE}: nothing new`)
+    }
+  } catch (error) {
+    note = `Refresh stopped: ${message(error)}`
+  } finally {
+    isRefreshing = false
+    await redraw($, { busy: '', progress: 0, note })
+  }
+}
+
+/** One model call, made only when the person presses a button: it counts toward their usage. */
+async function ask($: EngineInterface, label: string, model: string, prompt: string, maxTokens: number) {
+  await patch($, { busy: label, note: '' })
+  const answer = await $.model.complete({ model, prompt, maxTokens, timeoutMs: 120000 })
+  if (answer.isAnswered) return answer.text.trim()
+  await patch($, { busy: '', note: `Claude did not answer (${answer.reason}). Try again.` })
+  return undefined
+}
+
+async function summarise($: EngineInterface, article: Article) {
+  try {
+    const source = (disk ?? (await load($))).config.sources.find(one => one.id === article.sourceId)
+    const text = await ask($, 'Summarising', 'haiku', core.summaryPrompt(article, source), 220)
+    if (text === undefined) return
+    const latest = await load($)
+    latest.feed.summaries[article.id] = text
+    await save($, 'feed')
+    await redraw($, { busy: '' })
+  } catch (error) {
+    await patch($, { busy: '', note: `Could not summarise: ${message(error)}` })
+  }
+}
+
+const briefTitle = (domain: string) => (domain ? `${domain} briefing` : 'All-domains briefing')
+
+async function writeBrief($: EngineInterface, domain: string) {
+  try {
+    const { config, feed } = disk ?? (await load($))
+    const papers = core.inDomain(feed.articles, config.sources, domain)
+    if (papers.length === 0) {
+      await patch($, { note: 'No papers to brief yet. Refresh first.' })
+      return
+    }
+    const text = await ask($, 'Writing the briefing', 'sonnet', core.digestPrompt(briefTitle(domain), papers, config.sources), 900)
+    if (text === undefined) return
+    const latest = await load($)
+    latest.feed.digests[domain || 'all'] = { text, at: new Date(await $.clock.now()).toISOString() }
+    await save($, 'feed')
+    await redraw($, { busy: '' })
+  } catch (error) {
+    await patch($, { busy: '', note: `Could not write the briefing: ${message(error)}` })
+  }
+}
+
+/** Once a minute: pick up what the desktop app changed, then refresh if the interval has passed. */
+async function tick($: EngineInterface) {
+  const current = disk ?? (await load($))
+  const config = await modified($, `${current.folder}/config.json`)
+  const feed = await modified($, `${current.folder}/feed.json`)
+  if (config !== current.seen.config || feed !== current.seen.feed) {
+    await load($)
+    await redraw($)
+  }
+  if (disk && core.isDue(disk.feed, disk.config.settings, await $.clock.now())) await runRefresh($)
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'newsletter',
+      description: 'Open the newsletter desk: new papers from your journals, briefed by Claude',
+      argumentHint: '[refresh]',
+    })
+    if (e.isInteractive) {
+      $.clock.every(60_000, () => {
+        void tick($).catch(error => patch($, { note: `Sync stopped: ${message(error)}` }))
+      })
+    }
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'newsletter' }, async ($, e) => {
+    const opened = await $.ui.open({ id: PANE, title: TITLE })
+    if (e.args.trim() === 'refresh') void runRefresh($)
+
+    return { text: opened.isPlaced ? `${TITLE} is open.` : `${TITLE} cannot open here: ${opened.reason}` }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Button, Input, Link, Markdown, Progress, Select, Text } = $.ui.resolve(e)
+    const shown = await read($, view)
+    const go = (change: Partial<View>) => () => patch($, { note: '', ...change })
+
+    let current: Disk
+    try {
+      current = disk ?? (await load($))
+    } catch (error) {
+      return (
+        <Box flexDirection="column" gap="sm">
+          <Text weight="semibold">{TITLE} cannot read its folder</Text>
+          <Text color="error">{message(error)}</Text>
+          <Text dimColor>
+            If config.json or feed.json in ~/{core.FOLDER} is damaged, delete it and open this pane again.
+          </Text>
+        </Box>
+      )
+    }
+    const { config, feed } = current
+    const now = await $.clock.now()
+    const names = new Map(config.sources.map(source => [source.id, source.name]))
+    const domains = core.domainsOf(config.sources)
+    const status = (
+      <Box flexDirection="column" gap="xs">
+        {shown.busy !== '' && (
+          <Progress label={shown.busy} value={shown.busy === 'Refreshing' ? shown.progress : undefined} />
+        )}
+        {shown.note !== '' && <Text color="warning">{shown.note}</Text>}
+      </Box>
+    )
+    const back = <Button key="back" label="Back to the papers" onPress={go({ screen: 'feed' })} />
+
+    if (shown.screen === 'article') {
+      const article = feed.articles.find(one => one.id === shown.articleId)
+      if (!article) return <Box flexDirection="column" gap="sm">{back}<Text dimColor>That paper is no longer in the feed.</Text></Box>
+      const summary = feed.summaries[article.id]
+
+      return (
+        <Box flexDirection="column" gap="sm">
+          {back}
+          <Text size="heading" weight="semibold">{article.title}</Text>
+          <Text dimColor>
+            {[names.get(article.sourceId), article.authors, core.timeAgo(article.date ?? article.seenAt ?? '', now)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          {status}
+          {summary ? (
+            <Box flexDirection="column" borderStyle="round" paddingX="sm">
+              <Text weight="semibold" color="claude">Claude’s summary</Text>
+              <Text>{summary}</Text>
+            </Box>
+          ) : (
+            <Button
+              key="summarise"
+              variant="primary"
+              label="Summarise with Claude"
+              onPress={() => void summarise($, article)}
+            />
+          )}
+          <Text>{article.abstract || 'The publisher supplied no abstract for this paper.'}</Text>
+          {/^https?:\/\//.test(article.link) && article.link.length < 2000 && (
+            <Link href={article.link} label="Open the paper" />
+          )}
+        </Box>
+      )
+    }
+
+    if (shown.screen === 'brief') {
+      const papers = core.inDomain(feed.articles, config.sources, shown.domain)
+      const digest = feed.digests[shown.domain || 'all']
+      const title = briefTitle(shown.domain)
+      const issue = () => core.issueMarkdown(title, digest?.text ?? '', papers, config.sources, now)
+
+      return (
+        <Box flexDirection="column" gap="sm">
+          <Box gap="sm" flexWrap="wrap">
+            {back}
+            <Button
+              key="write"
+              variant="primary"
+              label={digest ? 'Write it again' : 'Write the briefing'}
+              onPress={() => void writeBrief($, shown.domain)}
+            />
+            {digest && (
+              <Button
+                key="copy"
+                label="Copy as Markdown"
+                onPress={async press => {
+                  const copied = await $.ui.copy({ text: issue(), surface: press.surface })
+                  $.ui.toast(copied.isCopied ? 'Briefing copied.' : 'Could not reach the clipboard. Use Save instead.')
+                }}
+              />
+            )}
+            {digest && (
+              <Button
+                key="save"
+                label="Save as a file"
+                onPress={async () => {
+                  const slug = (shown.domain || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                  const path = `${current.folder}/issues/${new Date(now).toISOString().slice(0, 10)}-${slug}.md`
+                  await $.fs.write(path, issue())
+                  $.ui.toast(`Saved ${path}`)
+                }}
+              />
+            )}
+          </Box>
+          {status}
+          {digest ? (
+            <Markdown text={digest.text} />
+          ) : (
+            <Text dimColor>
+              Claude writes a one-page briefing from the {Math.min(papers.length, 40)} newest papers in{' '}
+              {shown.domain || 'all domains'}. It runs on this session’s model and counts toward your usage.
+            </Text>
+          )}
+        </Box>
+      )
+    }
+
+    if (shown.screen === 'sources') {
+      const domain = shown.domain || domains[0] || ''
+      const listed = config.sources.filter(source => source.domain === domain)
+      const setting = (change: Partial<Config['settings']>) =>
+        changeConfig($, one => ({ ...one, settings: { ...one.settings, ...change } }))
+
+      return (
+        <Box flexDirection="column" gap="sm">
+          {back}
+          <Select
+            key="poll"
+            label="Fetch new papers"
+            value={String(config.settings.pollMinutes)}
+            options={core.POLL_CHOICES.map(minutes => ({ value: String(minutes), label: core.pollLabel(minutes) }))}
+            onSelect={value => void setting({ pollMinutes: Number(value) })}
+          />
+          <Select
+            key="per"
+            label="Papers kept from each source"
+            value={String(config.settings.perSource)}
+            options={[2, 4, 6, 10].map(count => ({ value: String(count), label: `${count} newest` }))}
+            onSelect={value => void setting({ perSource: Number(value) })}
+          />
+          <Select
+            key="domain"
+            label="Domain"
+            value={domain}
+            options={domains.map(name => ({ value: name }))}
+            onSelect={value => void patch($, { domain: value })}
+          />
+          {status}
+          {listed.map(source => (
+            <Button
+              key={`source:${source.id}`}
+              plain
+              onPress={() =>
+                changeConfig($, one => ({
+                  ...one,
+                  sources: one.sources.map(each => (each.id === source.id ? { ...each, on: !each.on } : each)),
+                }))
+              }
+            >
+              {source.on ? '● ' : '○ '}
+              {source.name}{' '}
+              <Text dimColor>
+                {source.feed === null
+                  ? 'no feed'
+                  : source.feed.type === 'crossref'
+                    ? `ISSN ${source.feed.issn}`
+                    : source.feed.note === 'news'
+                      ? 'publisher news'
+                      : 'RSS'}
+              </Text>
+            </Button>
+          ))}
+          <Input
+            key="add"
+            label={`Add a source to ${domain}`}
+            placeholder="An ISSN or an RSS address, then its name"
+            submitLabel="Add"
+            onSubmit={text => {
+              void changeConfig($, one => {
+                const source = core.sourceFromText(text, domain, one.sources)
+                return source ? { ...one, sources: [...one.sources, source] } : one
+              }).then(() =>
+                core.sourceFromText(text, domain, [])
+                  ? undefined
+                  : patch($, { note: 'Give an ISSN such as 0308-521X, or an address that starts with https://.' }),
+              )
+            }}
+          />
+        </Box>
+      )
+    }
+
+    const papers = core.inDomain(feed.articles, config.sources, shown.domain)
+    const pages = Math.max(1, Math.ceil(papers.length / ROWS))
+    const page = Math.min(shown.page, pages - 1)
+    const live = config.sources.filter(source => source.on && source.feed).length
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        <Box justifyContent="space-between" alignItems="center" gap="sm">
+          <Text size="heading" weight="semibold">{TITLE}</Text>
+          <Text dimColor size="caption">
+            {live} feeds · {feed.fetchedAt ? `fetched ${core.timeAgo(feed.fetchedAt, now)}` : 'not fetched yet'}
+          </Text>
+        </Box>
+        <Box gap="sm" flexWrap="wrap" alignItems="center">
+          <Select
+            key="domain"
+            value={shown.domain}
+            options={[{ value: '', label: 'All domains' }, ...domains.map(name => ({ value: name }))]}
+            onSelect={value => void patch($, { domain: value, page: 0 })}
+          />
+          <Button
+            key="refresh"
+            variant="primary"
+            label={shown.busy === 'Refreshing' ? 'Refreshing' : 'Refresh'}
+            onPress={() => void runRefresh($)}
+          />
+          <Button key="brief" label="Brief me" onPress={go({ screen: 'brief' })} />
+          <Button key="sources" label="Sources" onPress={go({ screen: 'sources' })} />
+          <Link href={APP_URL} label="Open the desktop app" />
+        </Box>
+        {status}
+        {papers.length === 0 && (
+          <Text dimColor>
+            No papers here yet. Refresh fetches {live} feeds one at a time, which takes about a minute.
+          </Text>
+        )}
+        {papers.slice(page * ROWS, page * ROWS + ROWS).map(article => (
+          <Button key={`paper:${article.id}`} plain onPress={go({ screen: 'article', articleId: article.id })}>
+            {now - Date.parse(article.date ?? '') < core.RECENT_MS ? '● ' : ''}
+            {article.title}{' '}
+            <Text dimColor>
+              {names.get(article.sourceId)} · {core.timeAgo(article.date ?? article.seenAt ?? '', now)}
+            </Text>
+          </Button>
+        ))}
+        {pages > 1 && (
+          <Box gap="sm" alignItems="center">
+            {page > 0 && <Button key="newer" label="Newer" onPress={go({ page: page - 1 })} />}
+            {page < pages - 1 && <Button key="older" label="Older" onPress={go({ page: page + 1 })} />}
+            <Text dimColor size="caption">
+              {page * ROWS + 1} to {Math.min(papers.length, page * ROWS + ROWS)} of {papers.length}
+            </Text>
+          </Box>
+        )}
+      </Box>
+    )
+  })
+}

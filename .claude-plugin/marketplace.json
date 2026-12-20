@@ -1,0 +1,5 @@
+{
+  "name": "newsletter-desk",
+  "owner": { "name": "arunjayakumar01" },
+  "plugins": [{ "name": "newsletter", "source": "./" }]
+}
