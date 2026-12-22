@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsletter desk</title>
+<meta name="claude:search" content="Newsletter desk is a research feed reader for new papers from 128 journals and reports across ten sectors, from agriculture and energy to banking, defence and climate finance. Each sector has a photographic cover on a shelf across the top: open one to read its journals' newest papers, ask Claude for a summary or a written briefing, or switch to Pitch for a note on what your company can sell from this week's research, with the lead to approach and a first piece of work. Copy or save either as Markdown. In a browser it shows a dated snapshot; installed as a desktop app from Claude it fetches the feeds live, checks them on a timer, keeps everything in a folder shared with the Newsletter mod in Claude Code, and can hand the writing to Claude Code on that computer.">
+<!-- Read by the Claude desktop app before any call: what the installed app may ask for. -->
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<style>
+/*
+  The plan. Every sector has a photograph. Ten of them stand on a shelf as spines and the tuned one lies open
+  as a cover; that same photograph, blurred, is the light behind the whole window, and everything else is
+  glass laid over it: the toolbar, the papers, and Claude's pane. --tint, --deep and --pale come from the
+  open cover. All of it is set in the system's own face, as an app on that computer would be: the photographs
+  carry the character, and the type stays out of their way.
+*/
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #4f7cff; }
+:root {
+  color-scheme: light dark;
+  --ui: system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, sans-serif;
+  --tint: #4f7cff; --deep: #0b1d3a; --pale: #3f6fd8;
+  --ink: light-dark(#15171b, #f4f5f7);
+  --ink-2: light-dark(rgb(21 23 27 / .66), rgb(244 245 247 / .66));
+  --rule: light-dark(rgb(21 23 27 / .11), rgb(255 255 255 / .11));
+  --pane: light-dark(rgb(255 255 255 / .68), rgb(20 22 26 / .6));
+  --bar: light-dark(color-mix(in oklch, var(--tint) 5%, rgb(252 252 253 / .96)), color-mix(in oklch, var(--tint) 9%, rgb(24 26 30 / .95)));
+  --raised: light-dark(rgb(255 255 255 / .82), rgb(255 255 255 / .075));
+  --well: light-dark(rgb(21 23 27 / .065), rgb(255 255 255 / .085));
+  --well-2: light-dark(rgb(21 23 27 / .11), rgb(255 255 255 / .15));
+  --accent: light-dark(color-mix(in oklch, var(--tint) 68%, black), color-mix(in oklch, var(--tint) 56%, white));
+  --alert: light-dark(#b3261e, #ff9a8f);
+  /* Glass has an edge: a bright top lip, a faint line all round, and a soft drop below. */
+  --edge: inset 0 1px 0 light-dark(rgb(255 255 255 / .85), rgb(255 255 255 / .17)), inset 0 0 0 1px light-dark(rgb(255 255 255 / .45), rgb(255 255 255 / .07));
+  --lift: 0 1px 2px rgb(0 0 0 / .08), 0 24px 50px -26px rgb(0 0 0 / .55);
+  --shelf: clamp(176px, 25vh, 232px);
+  transition: --tint .7s;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: clip; }
+body { font: 13.5px/1.45 var(--ui); color: var(--ink); background: light-dark(#e6e8ec, #0c0d10); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font: 0.92em ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* clip, not hidden: nothing may scroll the window itself. */
+.app { position: relative; height: 100%; overflow: clip; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; isolation: isolate; }
+.ambient { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.ambient i { position: absolute; inset: -90px; background-size: cover; background-position: center; filter: blur(60px) saturate(1.5); opacity: 0; transition: opacity .7s ease .7s; }
+.ambient i.on { opacity: 1; transition-delay: 0s; }
+.ambient::after { content: ''; position: absolute; inset: 0; background: light-dark(rgb(244 245 248 / .46), rgb(8 9 12 / .5)); }
+/* In the installed Mac app the window itself is translucent: let a little of the desktop through. */
+.installed.mac body { background: none; }
+.installed.mac .ambient { opacity: .88; }
+
+.glass { background: var(--pane); -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7); box-shadow: var(--edge), var(--lift); }
+
+/* Toolbar */
+.bar { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 34px; }
+.installed.mac .bar { padding-left: 74px; }
+/* In its own window the toolbar is the title bar: its empty parts drag the window, its controls never do. */
+.installed .bar { -webkit-app-region: drag; app-region: drag; }
+.installed .bar :is(.btn, .search, #status) { -webkit-app-region: no-drag; app-region: no-drag; }
+.brand { display: flex; align-items: center; gap: 9px; margin-right: auto; font-weight: 650; font-size: 14px; letter-spacing: -.005em; white-space: nowrap; }
+.brand svg { width: 22px; height: 22px; fill: currentColor; }
+.brand .lit { fill: var(--accent); }
+.search { display: flex; align-items: center; gap: 8px; width: min(380px, 36vw); height: 32px; padding: 0 11px; border-radius: 10px; }
+.search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; }
+.search input::placeholder { color: var(--ink-2); }
+#status { margin-left: auto; padding-right: 4px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+#progress { position: absolute; left: 0; bottom: -6px; width: 0; height: 2px; border-radius: 2px; background: var(--accent); transition: width .3s; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--well); color: var(--ink); font-weight: 550; white-space: nowrap; text-decoration: none; transition: background .15s, scale .1s; }
+.btn:hover:not(:disabled) { background: var(--well-2); }
+.btn:active:not(:disabled) { scale: .97; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); color: light-dark(#fff, #101216); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in oklch, var(--accent) 88%, light-dark(#000, #fff)); }
+.btn.quiet { padding: 0 7px; background: none; }
+.btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar .btn { height: 32px; border-radius: 10px; background: var(--pane); -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7); box-shadow: var(--edge), 0 1px 2px rgb(0 0 0 / .08); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* The shelf: photographs. Closed, a spine with the sector's name up its side; open, a cover. */
+.shelf { position: relative; flex: none; display: flex; gap: 6px; height: var(--shelf); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; transition: height .4s cubic-bezier(.3, .7, .2, 1); }
+.plate { position: relative; flex: 1 1 0; min-width: 40px; overflow: hidden; isolation: isolate; border-radius: 16px; background: linear-gradient(165deg, var(--pale), var(--deep)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 12px 26px -18px rgb(0 0 0 / .7); transition: flex-grow .55s cubic-bezier(.3, .7, .2, 1), min-width .55s cubic-bezier(.3, .7, .2, 1); }
+.plate.open { flex-grow: 8.5; min-width: min(360px, 82vw); }
+/* The photograph keeps its size while its plate opens and closes, so it is uncovered, not stretched. */
+.plate > img { position: absolute; z-index: -2; top: 0; left: 50%; width: max(100%, 660px); height: 100%; translate: -50% 0; object-fit: cover; transition: scale .8s cubic-bezier(.3, .7, .2, 1), filter .4s; }
+.plate:not(.open) > img { filter: saturate(.92) brightness(.84); }
+.plate:not(.open):hover > img { filter: none; scale: 1.05; }
+.plate::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .6), rgb(0 0 0 / .06) 58%, rgb(0 0 0 / .2)); }
+.plate.busy { animation: fetching .9s ease-in-out infinite alternate; }
+@keyframes fetching { to { box-shadow: inset 0 0 0 2px #fff, 0 0 30px -4px var(--tint); } }
+/* Inside the edge: the shelf clips anything drawn outside a plate. */
+.plate:has(.spine:focus-visible) { outline: 2px solid #fff; outline-offset: -3px; }
+
+.spine { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 9px 0 13px; border: 0; outline: 0; background: none; color: #fff; transition: opacity .2s; }
+.plate.open .spine { opacity: 0; pointer-events: none; }
+.spine .name { margin-top: auto; max-height: calc(100% - 40px); overflow: hidden; writing-mode: vertical-rl; rotate: 180deg; font: 650 13.5px/1.15 var(--ui); text-align: left; text-shadow: 0 1px 10px rgb(0 0 0 / .7); }
+.spine .fresh, .caption, .marks, .readout { -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgb(255 255 255 / .32), inset 0 0 0 1px rgb(255 255 255 / .1); }
+.spine .fresh { display: grid; place-items: center; min-width: 26px; height: 22px; padding: 0 7px; border-radius: 11px; background: rgb(255 255 255 / .2); font: 700 12px/1 var(--ui); font-variant-numeric: tabular-nums; }
+
+.cover { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 12px; color: #fff; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.plate.open .cover { opacity: 1; visibility: visible; transition: opacity .45s .22s; }
+.caption { min-width: 0; max-width: 430px; padding: 11px 14px 13px; border-radius: 13px; background: rgb(14 16 20 / .36); }
+.caption h2 { margin: 0; font: 750 clamp(22px, 2.4vw, 31px)/1.05 var(--ui); letter-spacing: -.025em; text-wrap: balance; }
+.caption p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.42; text-wrap: pretty; }
+.caption .stat { color: rgb(255 255 255 / .84); font-variant-numeric: tabular-nums; }
+.caption .acts { margin-top: 10px; }
+.caption .btn { background: rgb(255 255 255 / .2); color: #fff; }
+.caption .btn:hover:not(:disabled) { background: rgb(255 255 255 / .3); }
+.caption .btn.primary, .caption .btn.primary:hover:not(:disabled) { background: #fff; color: #101216; }
+/* One mark per source on the open cover: taller means it published more recently. */
+.marks { flex: none; display: flex; align-items: flex-end; gap: 4px; height: 62px; padding: 8px 10px; border-radius: 12px; background: rgb(14 16 20 / .32); }
+.marks i { position: relative; width: 7px; height: calc(5px + (100% - 5px) * var(--v)); border-radius: 3.5px; background: rgb(255 255 255 / .66); cursor: pointer; transition: background .15s, box-shadow .15s; }
+.marks i::before { content: ''; position: absolute; inset: -50px -2px -8px; }
+.marks i:hover, .marks i.pin { background: #fff; box-shadow: 0 0 12px rgb(255 255 255 / .8); }
+.marks i.none { height: 5px; background: none; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .6); }
+.marks i.off { opacity: .3; }
+.marks i.bad { background: #ff8f84; }
+.readout { position: absolute; right: 12px; bottom: 80px; max-width: 62%; margin: 0; padding: 3px 9px; border-radius: 8px; background: rgb(14 16 20 / .5); font-size: 12px; font-weight: 600; text-align: right; }
+.readout:empty { display: none; }
+
+/* Reading: the shelf folds to a strip once a pane is scrolled. */
+body.reading .shelf { height: 76px; }
+body.reading .spine { padding-bottom: 9px; justify-content: center; }
+body.reading .spine .name { display: none; }
+body.reading .cover { align-items: center; padding: 8px; }
+body.reading .caption { padding: 7px 12px 8px; }
+body.reading .caption h2 { font-size: 20px; }
+body.reading .caption p, body.reading .caption .acts, body.reading .marks, body.reading .readout { display: none; }
+
+/* The two panes */
+.switcher { display: none; }
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr); gap: 10px; }
+.col { position: relative; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 18px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.contents { padding: 0 18px 28px; }
+.brief { padding-bottom: 32px; }
+#meta, .head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; background: var(--bar); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); border-bottom: 1px solid var(--rule); }
+#meta { margin: 0 -18px 8px; padding: 8px 14px 8px 18px; }
+#meta .tabs { margin-right: 0; }
+#tally { margin-right: auto; font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chip { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--well); font-weight: 600; color: var(--ink-2); }
+.chip:disabled { opacity: .45; cursor: default; }
+.chip[aria-pressed='true'] { background: var(--accent); color: light-dark(#fff, #101216); }
+.swap { animation: swap .28s ease-out; }
+@keyframes swap { from { opacity: 0; translate: 0 6px; } }
+
+/* Papers. A row says what the paper is, where it is from and when. New ones carry a dot and a heavier title,
+   as unread mail does. The group's name stays in view while its papers scroll beneath it. */
+.group { margin-bottom: 14px; scroll-margin-top: 56px; }
+.group h2 { position: sticky; top: 47px; z-index: 1; display: flex; align-items: center; gap: 9px; margin: 0 -8px; padding: 8px; border-radius: 9px; background: light-dark(color-mix(in oklch, var(--tint) 7%, #f7f8fa), color-mix(in oklch, var(--tint) 11%, #1e2025)); font: 650 13px/1.3 var(--ui); }
+.group h2 small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.group.hit h2 { animation: hit 1.4s; }
+@keyframes hit { from { box-shadow: inset 0 0 0 40px color-mix(in oklch, var(--accent) 38%, transparent); } }
+.thumb { flex: none; width: 22px; height: 22px; border-radius: 7px; object-fit: cover; box-shadow: 0 0 0 1px var(--rule); }
+.paper { margin: 0 -10px; padding: 0 10px; border-radius: 13px; scroll-margin-top: 98px; }
+.paper summary { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 3px 10px; padding: 11px 0; cursor: pointer; list-style: none; border-top: 1px solid var(--rule); }
+.paper summary::-webkit-details-marker { display: none; }
+h2 + .paper summary, .paper[open] summary, .paper[open] + .paper summary { border-top-color: transparent; }
+.paper:not([open]):hover { background: var(--well); }
+.paper:not([open]):hover summary, .paper:not([open]):hover + .paper summary { border-top-color: transparent; }
+.paper[open] { margin-block: 6px; background: var(--raised); box-shadow: var(--edge), 0 14px 34px -22px rgb(0 0 0 / .55); }
+.paper .dot { grid-area: 1 / 1; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--accent); }
+.paper .title { grid-area: 1 / 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14.5px; line-height: 1.38; font-weight: 480; text-wrap: pretty; }
+.paper.new .title, .paper[open] .title { font-weight: 650; }
+.paper[open] .title { display: block; }
+.paper .from { grid-area: 2 / 2; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.paper .from b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: light-dark(rgb(21 23 27 / .82), rgb(244 245 247 / .86)); }
+.paper .from span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.paper .from .thumb { width: 16px; height: 16px; border-radius: 5px; }
+.paper .side { grid-area: 1 / 3 / 3 / 4; display: flex; align-items: center; gap: 4px; height: 20px; color: var(--ink-2); }
+.paper time { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.paper .side svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.paper .side > svg { transition: rotate .2s; }
+.paper[open] .side > svg { rotate: 90deg; }
+/* Straight to the paper without opening the row; shown when the row is pointed at or the link has focus. */
+.paper .go { display: grid; place-items: center; width: 26px; height: 26px; margin-block: -3px; border-radius: 7px; color: inherit; opacity: 0; }
+.paper summary:hover .go, .paper .go:focus-visible, .paper[open] .go { opacity: 1; }
+.paper .go:hover { background: var(--well-2); color: var(--ink); }
+@media (hover: none) { .paper .go { display: none; } }
+.paper .body { display: grid; gap: 11px; max-width: 70ch; padding: 2px 0 16px 19px; }
+.paper .body p { margin: 0; font-size: 14px; line-height: 1.58; }
+.paper .body .by, .paper .body .note { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.paper .body .sum { padding-left: 12px; border-left: 2px solid var(--accent); }
+.empty { margin: 14px 0 0; color: var(--ink-2); }
+
+/* Claude's pane: the briefing, or the pitch */
+.head { flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
+.tabs { display: inline-flex; margin-right: auto; padding: 2px; border-radius: 9px; background: var(--well); }
+.tabs button { height: 26px; padding: 0 13px; border: 0; border-radius: 7px; background: none; font-weight: 600; color: var(--ink-2); }
+.tabs button[aria-pressed='true'] { background: light-dark(#fff, rgb(255 255 255 / .17)); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+#brief > :not(.head) { margin-inline: 22px; }
+.prose { margin-top: 22px; }
+.prose h1 { margin: 0 0 12px; font: 720 clamp(22px, 2vw, 27px)/1.16 var(--ui); letter-spacing: -.022em; text-wrap: balance; }
+.prose h1 + p, .deck { margin: 22px 0 0; font: 15.5px/1.5 var(--ui); color: var(--ink-2); text-wrap: pretty; }
+.prose h1 + p { margin-top: 0; }
+.prose h2, .prose h3 { margin: 28px 0 6px; font: 650 13.5px/1.3 var(--ui); }
+.prose p, .prose li { margin: 0; font: 14.5px/1.58 var(--ui); }
+.prose ul { list-style: none; margin: 0; padding: 0; }
+.prose li { padding: 10px 0; border-top: 1px solid var(--rule); }
+.prose strong { font-weight: 600; }
+.prose a, .prose .link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.prose .link { padding: 0; border: 0; background: none; font: inherit; text-align: left; }
+.prose hr { border: 0; border-top: 1px solid var(--rule); margin: 22px 0; }
+.colophon { margin-top: 20px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+/* A pitch note: one raised slip per lead, the paper it comes from on top. */
+.pitch h3 { margin: 16px 0 0; padding: 14px 16px 10px; border-radius: 14px 14px 0 0; background: var(--raised); font: 650 14.5px/1.36 var(--ui); }
+.pitch h3 + ul { padding: 0 16px 8px; border-radius: 0 0 14px 14px; background: var(--raised); }
+.pitch h3 + ul li { font: 13.5px/1.5 var(--ui); padding: 9px 0; }
+.pitch li.kv { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 10px; }
+.pitch li.kv b { font-weight: 650; color: var(--accent); }
+
+/* Feeds and settings */
+dialog, [popover] { color: var(--ink); border: 0; background: light-dark(rgb(250 250 252 / .88), rgb(27 29 34 / .84)); -webkit-backdrop-filter: blur(40px) saturate(1.7); backdrop-filter: blur(40px) saturate(1.7); box-shadow: var(--edge), 0 40px 90px -30px rgb(0 0 0 / .65); }
+dialog { width: min(680px, calc(100vw - 24px)); max-height: min(780px, calc(100vh - 24px)); padding: 0; border-radius: 18px; overflow: hidden; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(8 9 12 / .38); }
+.sheet-head { display: flex; align-items: center; padding: 14px 12px 12px 20px; border-bottom: 1px solid var(--rule); }
+.sheet-head h2 { flex: 1; margin: 0; font: 650 16px/1.2 var(--ui); }
+#sheet-body { overflow: auto; padding: 2px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+#sheet-body h3 { margin: 22px 0 6px; font: 650 13.5px/1.3 var(--ui); }
+.field { display: flex; align-items: center; gap: 12px; padding: 6px 0; flex-wrap: wrap; }
+.field > span:first-child { flex: 1; min-width: 150px; }
+.field .text { flex: 2 1 280px; width: auto; }
+select, .text { height: 30px; min-width: 0; padding: 0 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--well); }
+.text { width: 100%; }
+textarea.text { height: auto; padding: 7px 9px; line-height: 1.45; resize: vertical; }
+.hint { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.problem { margin: 0; font-size: 12.5px; color: var(--alert); }
+.src { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.src details { flex: 1; min-width: 0; }
+.src summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.src summary::-webkit-details-marker { display: none; }
+.src .name { flex: 1; min-width: 0; font-weight: 600; }
+.src .badge { flex: none; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.src .who { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+.edit { display: grid; gap: 8px; padding: 10px 0 4px; }
+.acts .text { flex: 1; }
+.switch { appearance: none; flex: none; position: relative; width: 34px; height: 20px; margin: 1px 0 0; border: 0; border-radius: 20px; background: var(--well-2); cursor: pointer; transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .35); transition: translate .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { translate: 14px 0; }
+.switch:disabled { opacity: .4; cursor: default; }
+
+/* How to install: opens from the All sectors cover, centred by the browser. */
+#howto { width: min(420px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 16px; }
+#howto::backdrop { background: rgb(8 9 12 / .3); }
+#howto h2 { margin: 0 0 8px; font: 650 14px/1.3 var(--ui); }
+#howto ol { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--ink-2); }
+#howto ol b { color: var(--ink); }
+#howto li::marker { font-weight: 650; color: var(--ink); }
+#howto p { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-2); }
+#howto p code { user-select: all; overflow-wrap: anywhere; color: var(--ink); }
+#toast { inset: auto auto 22px 50%; translate: -50% 0; max-width: calc(100vw - 32px); margin: 0; padding: 9px 16px; border-radius: 12px; font-size: 13px; }
+
+@media (prefers-reduced-motion: no-preference) { .col { scroll-behavior: smooth; } }
+/* One pane at a time. */
+@media (max-width: 979px) {
+  .switcher { flex: none; display: flex; padding: 2px; border-radius: 10px; background: var(--pane); box-shadow: var(--edge); }
+  .switcher button { flex: 1; height: 30px; border: 0; border-radius: 8px; background: none; font-weight: 600; color: var(--ink-2); }
+  .switcher button[aria-pressed='true'] { background: light-dark(#fff, rgb(255 255 255 / .17)); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  body[data-pane='papers'] .brief, body[data-pane='brief'] .contents { display: none; }
+}
+@media (max-width: 699px) {
+  :root { --shelf: 168px; }
+  .app { padding: 8px; gap: 8px; }
+  .brand span, #status, .bar .btn span { display: none; }
+  .search { flex: 1; width: auto; }
+  .marks { display: none; }
+  #brief > :not(.head) { margin-inline: 16px; }
+  #meta { position: static; }
+  .group h2 { top: 0; }
+  .group { scroll-margin-top: 8px; }
+  .paper { scroll-margin-top: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body data-pane="papers">
+<div class="app">
+  <div class="ambient" id="ambient" aria-hidden="true"><i></i><i></i></div>
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1.5" y="5" width="3.4" height="13" rx="1.4"/><rect class="lit" x="6.3" y="3" width="9.4" height="16" rx="2"/><rect x="17.1" y="5" width="3.4" height="13" rx="1.4"/></svg>
+      <span>Newsletter desk</span>
+    </div>
+    <label class="search glass"><span class="sr">Search papers</span><input id="search" type="search" placeholder="Search titles, journals, authors" autocomplete="off"></label>
+    <span id="status">Loading the feed</span>
+    <button class="btn" id="refresh" hidden></button>
+    <button class="btn" id="open-sheet"></button>
+    <div id="progress"></div>
+  </header>
+
+  <nav class="shelf" id="shelf" aria-label="Sectors"></nav>
+
+  <div class="switcher">
+    <button id="to-papers" aria-pressed="true">Papers</button>
+    <button id="to-brief" aria-pressed="false">Briefing and pitch</button>
+  </div>
+
+  <main class="cols">
+    <section class="col contents glass" aria-label="Papers">
+      <div id="meta"></div>
+      <div id="list"><p class="empty">Loading the feed…</p></div>
+    </section>
+    <article class="col brief glass" aria-label="Briefing and pitch">
+      <div id="brief"></div>
+    </article>
+  </main>
+  <div class="sr" id="live" role="status" aria-live="polite"></div>
+</div>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-head"><h2 id="sheet-title">Feeds and settings</h2><button class="btn quiet" id="close-sheet" aria-label="Close"></button></div>
+  <div id="sheet-body"></div>
+</dialog>
+
+<div id="howto" popover>
+  <h2>How to install it</h2>
+  <ol>
+    <li>Open this page in the Claude desktop app, on Mac, Windows or Linux, and press <b>Install as app</b>. The desk gets its own window and icon.</li>
+    <li>In the app, press <b>Turn on live feeds</b> and allow access. It then fetches the journals itself, checks again on a timer, and keeps the papers in <code>~/.claude/newsletter</code>.</li>
+    <li>Optional: to have Claude Code on that computer do the writing, run <code>claude</code> once in a terminal to sign in, then choose it under Settings.</li>
+  </ol>
+  <p>If the app says full access is not available, the page came from outside your organisation. It still shows this snapshot and writes briefings and pitch notes.</p>
+  <p>The same feed also comes as a pane inside Claude Code, on macOS and Linux. It needs a recent Claude Code, so run <code>claude update</code> first. Then run these two in a terminal:<br><code>claude plugin marketplace add arunjayakumar01/newsletter-desk</code><br><code>claude plugin install newsletter@newsletter-desk</code></p>
+</div>
+
+<div id="toast" popover="manual"></div>
+
+<script type="module">
+// The same engine the /newsletter mod runs: parsing, merging, prompts. This file is only its window.
+import * as core from './core.js'
+import { SOURCES } from './sources.js'
+
+const AGENT = 'newsletter-desk/0.1'
+const DIR = `~/${core.FOLDER}`
+const STORE = 'newsletter-desk'
+/** Each sector's cover photograph, with the three colours that stand in for it until it has loaded. */
+const PLATES = {
+  '': ['all', '#4f7cff', '#0b1d3a', '#3f6fd8'],
+  Agriculture: ['agriculture', '#d3a425', '#6b4f10', '#e7c658'],
+  Livestock: ['livestock', '#7f9c3d', '#39461f', '#a9b86a'],
+  Banking: ['banking', '#6f8dc4', '#1c2840', '#8ea3c4'],
+  Insurance: ['insurance', '#2f9a94', '#0f2429', '#3f8f93'],
+  Energy: ['energy', '#ee7f2d', '#571d0b', '#f0a24a'],
+  Marine: ['marine', '#2a7be0', '#07224d', '#2f86e0'],
+  Defence: ['defence', '#9a7fc0', '#231a32', '#857f55'],
+  'Mobility & Transportation': ['mobility', '#e8603f', '#190e13', '#e08a3a'],
+  'Climate Change': ['climate-change', '#22b0c2', '#0b3740', '#9fe0e6'],
+  'Climate Finance': ['climate-finance', '#dd7c98', '#1d3b45', '#f0b7a8'],
+}
+/** A sector added in Settings has no photograph of its own and borrows the first. */
+function plate(domain) {
+  const [key, tint, deep, pale] = PLATES[domain] ?? PLATES['']
+  return { key, tint, deep, pale, image: `./img/${key}.webp` }
+}
+const ICONS = {
+  refresh: 'M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5',
+  sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  close: 'M6 6l12 12M18 6L6 18',
+  chevron: 'M9 6l6 6-6 6',
+}
+const WINDOW = { titleBarStyle: 'hiddenInset', dragHeight: 10, vibrancy: 'under-window', width: 1280, height: 820, minWidth: 760, minHeight: 520 }
+const CLAUDE_SAYS = {
+  not_granted: 'Claude is not allowed for this page.',
+  rate_limited: 'Claude is busy or at its usage limit. Try again later.',
+  session_expired: 'Sign in to Claude again, then retry.',
+  refused: 'Claude declined this one.',
+}
+
+const $ = id => document.getElementById(id)
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** h('button.btn', { onclick }, 'text', node): strings always land as text, never as markup. */
+function h(spec, props = {}, ...kids) {
+  const [tag, ...classes] = spec.split('.')
+  const el = document.createElement(tag)
+  if (classes.length) el.className = classes.join(' ')
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null || value === false) continue
+    if (key.startsWith('on')) el.addEventListener(key.slice(2), value)
+    else if (key in el) el[key] = value
+    else el.setAttribute(key, value)
+  }
+  el.append(...kids.flat().filter(kid => kid != null && kid !== false))
+  return el
+}
+
+/** Replaces an element's children. `condition && node` may leave a false or undefined behind: those are dropped, not printed. */
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter(kid => kid != null && kid !== false))
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.append(document.createElementNS(svg.namespaceURI, 'path'))
+  svg.firstChild.setAttribute('d', ICONS[name])
+  return svg
+}
+
+// What the view shows, and what this window can do. sourceId is the journal marked on the open cover; view is what Claude's pane shows.
+const state = { config: null, feed: null, domain: '', sourceId: '', query: '', articleId: '', view: 'brief', order: 'new', onlyNew: false, busy: '', progress: '', draft: '', notice: null }
+const host = { desktop: null, live: false, sample: null, downloads: null, seen: {}, stop: null }
+const sheet = { domain: '' }
+
+const use = name => (window.claude?.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null))
+const local = {
+  read() { try { return JSON.parse(localStorage.getItem(STORE)) ?? {} } catch { return {} } },
+  write(part) { try { localStorage.setItem(STORE, JSON.stringify({ ...local.read(), ...part })) } catch { /* private mode: the page still works */ } },
+}
+
+// ---------- disk: ~/.claude/newsletter, shared with the mod ----------
+
+const file = name => `${DIR}/${name}`
+const modified = async name => (await host.desktop.fs.stat(file(name)).catch(() => null))?.mtimeMs ?? 0
+
+/** A missing file is undefined; a damaged one throws, so defaults never overwrite it. */
+async function readJson(name) {
+  if (!(await host.desktop.fs.exists(file(name)))) return undefined
+  return JSON.parse(await host.desktop.fs.readFile(file(name), 'utf8'))
+}
+
+/** Written beside the file, then renamed over it: the mod never reads half a file. */
+async function writeJson(name, value) {
+  const draft = `${file(name)}.${Date.now()}.tmp`
+  await host.desktop.fs.writeFile(draft, JSON.stringify(value), 'utf8')
+  await host.desktop.fs.rename(draft, file(name))
+  host.seen[name] = await modified(name)
+}
+
+const snapshot = () => fetch('./snapshot.json').then(reply => reply.json())
+const defaults = () => ({ v: 1, sources: SOURCES, settings: { ...core.DEFAULT_SETTINGS } })
+
+async function load() {
+  if (host.live) {
+    await host.desktop.fs.mkdir(`${DIR}/issues`, { recursive: true })
+    const config = (await readJson('config.json')) ?? defaults()
+    // Before the first refresh there is no feed file yet: start from the snapshot the page ships with.
+    const feed = (await readJson('feed.json')) ?? state.feed ?? (await snapshot())
+    if (!Array.isArray(config.sources) || !config.settings || !Array.isArray(feed.articles)) throw new Error('a file there has an unexpected shape')
+    Object.assign(state, { config, feed: { summaries: {}, digests: {}, errors: {}, ...feed } })
+    for (const name of ['config.json', 'feed.json']) host.seen[name] = await modified(name)
+    return
+  }
+  const saved = local.read()
+  const shipped = await snapshot().catch(() => ({ v: 1, fetchedAt: '', articles: [], summaries: {}, digests: {}, errors: {} }))
+  state.config = saved.config ?? defaults()
+  state.feed = { ...shipped, summaries: { ...shipped.summaries, ...saved.summaries }, digests: { ...shipped.digests, ...saved.digests } }
+}
+
+/**
+ * `change` gets the freshest copy, so a write never undoes what the mod wrote a moment ago.
+ * ponytail: no lock file. Both sides re-read just before writing, so two writers can only collide
+ * within milliseconds; add a lock if the mod and the app ever refresh at the same instant.
+ */
+async function saveConfig(change) {
+  if (host.live) state.config = (await readJson('config.json')) ?? state.config
+  state.config = change(state.config)
+  if (host.live) await writeJson('config.json', state.config)
+  else local.write({ config: state.config })
+  render()
+}
+
+async function saveFeed(change) {
+  if (host.live) state.feed = (await readJson('feed.json')) ?? state.feed
+  state.feed = change(state.feed)
+  if (host.live) await writeJson('feed.json', state.feed)
+  else local.write({ summaries: state.feed.summaries, digests: state.feed.digests })
+  render()
+}
+
+// ---------- processes: curl for the network, Claude Code for local summaries ----------
+
+/** Runs a program with no shell unless asked; resolves its output, rejects with its first line of complaint. */
+function run(command, args, { input, shell = false, timeoutMs = 60000, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = host.desktop.childProcess.spawn(command, args, { shell })
+    let out = ''
+    let complaint = ''
+    const end = error => {
+      clearTimeout(timer)
+      child.kill().catch(() => {})
+      reject(error)
+    }
+    const timer = setTimeout(() => end(new Error('timed out')), timeoutMs)
+    signal?.addEventListener('abort', () => end(Object.assign(new Error('stopped'), { code: 'cancelled' })))
+    child.stdout.on('data', chunk => { out += chunk })
+    child.stderr.on('data', chunk => { complaint += chunk })
+    child.on('error', end)
+    child.on('close', code => {
+      clearTimeout(timer)
+      if (code === 0) resolve(out)
+      else reject(new Error((complaint || out).trim().split('\n')[0] || `exit ${code}`))
+    })
+    if (input != null) child.stdin.write(input).then(() => child.stdin.end()).catch(end)
+  })
+}
+
+// Pages cannot make network requests, so the installed app asks curl. No shell: the address is one argument.
+const fetchText = url => run('curl', ['-sSL', '--fail', '--max-time', '25', '--proto', '=http,https', '-A', AGENT, '--', url], { timeoutMs: 30000 })
+
+/** Claude Code on this computer. The command line is fixed text; the prompt only ever travels on stdin. */
+async function askLocal(prompt, model, signal) {
+  // Feed text is other people's writing, so this run gets no tools, no MCP servers and none of the person's hooks.
+  const flags = ['-p', '--model', model, '--restricted', '--strict-mcp-config', '--tools', '""', '--no-session-persistence']
+  const platform = await host.desktop.os.platform()
+  const options = { input: prompt, timeoutMs: 180000, signal }
+  if (platform === 'win32') return run('claude', flags, { ...options, shell: true })
+  // A login shell, since an app started from the Dock has no PATH of its own. The folders Claude Code installs into are
+  // added by hand: this shell may not be the one the person set up (zsh here, their PATH written for bash).
+  const line = `PATH="$PATH:$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin" claude ${flags.join(' ')}`
+  return run(platform === 'darwin' ? '/bin/zsh' : '/bin/bash', ['-lc', line], options)
+}
+
+/** What Claude Code prints when its sign-in has lapsed or been revoked. */
+const SIGNED_OUT = /authenticat|log ?in|\b401\b|oauth/i
+
+const canAsk = () => Boolean(host.sample) || (host.live && state.config.settings.summariser === 'local')
+
+async function ask(prompt, model, onText) {
+  const stopper = new AbortController()
+  host.stop = () => stopper.abort()
+  renderWork() // the button that started this becomes Stop
+  try {
+    if (host.live && state.config.settings.summariser === 'local') {
+      try {
+        return (await askLocal(prompt, model, stopper.signal)).trim()
+      } catch (error) {
+        // Signed out is the one failure the built-in Claude can cover; anything else is reported as it is.
+        if (!SIGNED_OUT.test(error?.message ?? '')) throw error
+        if (!host.sample) throw new Error('Claude Code on this computer is signed out. Open a terminal, run claude, sign in, then try again.')
+        toast('Claude Code on this computer is signed out. The built-in Claude is writing this one.')
+      }
+    }
+    if (!host.sample) throw new Error('Claude is not available in this view.')
+    return (await host.sample(prompt, { signal: stopper.signal, onText })).text.trim()
+  } finally {
+    host.stop = null
+  }
+}
+
+const explain = error => (error instanceof Error ? error.message : (CLAUDE_SAYS[error?.code] ?? 'Claude could not answer. Try again.'))
+
+// ---------- what the feed holds ----------
+
+const sourceOf = article => state.config.sources.find(source => source.id === article.sourceId)
+const stamp = article => article.date ?? article.seenAt ?? ''
+/** "New" counts back from the last fetch, not from today, so a week-old snapshot still shows what was new in it. */
+const asOf = () => Date.parse(state.feed.fetchedAt) || Date.now()
+const isNew = article => asOf() - Date.parse(stamp(article)) < core.RECENT_MS
+const newSpan = () => (host.live ? 'in 48 hours' : 'in the 48 hours before the snapshot')
+const issueKey = () => state.domain || 'all'
+const issueTitle = () => (state.domain ? `${state.domain} briefing` : 'All-domains briefing')
+// ponytail: pitch notes ride in the digests map under a prefixed key, so the file the mod shares keeps one shape.
+const pitchKey = () => `pitch:${issueKey()}`
+const pitching = () => state.view === 'pitch'
+const company = () => ({ ...core.COMPANY, ...state.config.settings.company })
+const day = iso => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+
+/** Papers of the chosen domain whose source still exists. */
+function papers(domain = state.domain) {
+  if (!state.feed) return []
+  const known = new Set(state.config.sources.map(source => source.id))
+  return core.inDomain(state.feed.articles, state.config.sources, domain).filter(article => known.has(article.sourceId))
+}
+
+function visible() {
+  const words = state.query.toLowerCase().trim()
+  if (!words) return papers()
+  return papers().filter(article => `${article.title} ${article.authors} ${sourceOf(article)?.name}`.toLowerCase().includes(words))
+}
+
+/** Per source: when its newest paper appeared, and how many are new. */
+function standing() {
+  const by = new Map()
+  for (const article of state.feed.articles) {
+    const at = by.get(article.sourceId) ?? by.set(article.sourceId, { newest: 0, fresh: 0 }).get(article.sourceId)
+    at.newest = Math.max(at.newest, Date.parse(stamp(article)) || 0)
+    if (isNew(article)) at.fresh += 1
+  }
+  return by
+}
+
+function standingNote(source, at) {
+  if (!source.feed) return 'no feed'
+  if (!source.on) return 'switched off'
+  if (state.feed.errors?.[source.id]) return 'did not answer at the last refresh'
+  if (!at?.newest) return 'nothing fetched yet'
+  return `newest paper ${day(at.newest)}${at.fresh ? `, ${at.fresh} new` : ''}`
+}
+
+// ---------- actions ----------
+
+function toast(text) {
+  const box = $('toast')
+  box.textContent = $('live').textContent = text
+  // A popover sits above the open sheet; where popovers are missing it is simply a line at the foot of the page.
+  box.hidePopover?.()
+  box.showPopover?.()
+  clearTimeout(toast.timer)
+  toast.timer = setTimeout(() => box.hidePopover?.(), 3600)
+}
+
+/** What this window is and the one thing to press. It is shown on the All sectors cover. */
+function notice(text, action, steps = false) {
+  state.notice = text ? { text, action, steps } : null
+  if (state.config) renderShelf()
+}
+
+/** While the feed refreshes, the cover whose sources are being fetched glows. */
+function light(domain) {
+  $('shelf').querySelector('.busy')?.classList.remove('busy')
+  if (domain) $('shelf').querySelector(`[data-domain="${CSS.escape(domain)}"]`)?.classList.add('busy')
+}
+
+function setBusy(what, progress = '') {
+  Object.assign(state, { busy: what, progress, draft: what ? state.draft : '' })
+  renderStatus()
+  renderWork()
+}
+
+async function refreshFeed() {
+  if (state.busy || !host.live) return
+  setBusy('refresh')
+  try {
+    const { sources, settings } = state.config
+    const fetched = await core.refresh({
+      sources,
+      perSource: settings.perSource,
+      feed: state.feed,
+      fetchText,
+      pause: sleep,
+      onProgress: (index, total, source) => {
+        state.progress = source ? `${index + 1} of ${total}, ${source.name}` : ''
+        $('progress').style.width = `${(100 * index) / total}%`
+        light(source?.domain)
+        renderStatus()
+      },
+    })
+    if (core.allFailed(fetched)) return toast('No source answered. Check the connection; the feed is unchanged.')
+    let added = 0
+    await saveFeed(feed => {
+      const merged = core.mergeFeed(feed, fetched, state.config.sources, Date.now())
+      added = merged.added
+      return merged.feed
+    })
+    const silent = Object.keys(fetched.errors).length
+    toast(`${count(added, 'new paper')}.${silent ? ` ${count(silent, 'source')} did not answer.` : ''}`)
+    if (added && document.hidden) announce(added)
+  } catch (error) {
+    toast(`Refresh failed: ${explain(error)}`)
+  } finally {
+    $('progress').style.width = '0'
+    light()
+    setBusy('')
+  }
+}
+
+/** New papers while the window is away: a badge on the Dock tile, which needs no permission. */
+const announce = added => host.desktop.app.dock.setBadge(String(added)).catch(() => {})
+
+async function summarise(article) {
+  if (state.busy) return
+  setBusy(`summary:${article.id}`)
+  try {
+    const text = await ask(core.summaryPrompt(article, sourceOf(article)), 'haiku', update => {
+      state.draft = update.text
+      renderPaper()
+    })
+    await saveFeed(feed => ({ ...feed, summaries: { ...feed.summaries, [article.id]: text } }))
+  } catch (error) {
+    if (error?.code !== 'cancelled') toast(explain(error))
+  } finally {
+    setBusy('')
+  }
+}
+
+/** Claude writes the briefing, or the pitch note, for the tuned sector. */
+async function write(pitch) {
+  const key = pitch ? pitchKey() : issueKey()
+  const inIssue = papers()
+  if (state.busy || inIssue.length === 0) return
+  setBusy(pitch ? 'pitch' : 'issue')
+  try {
+    const prompt = pitch ? core.pitchPrompt(company(), state.domain || 'all sectors', inIssue, state.config.sources) : core.digestPrompt(issueTitle(), inIssue, state.config.sources)
+    const text = await ask(prompt, 'sonnet', update => {
+      state.draft = update.text
+      renderBrief()
+    })
+    await saveFeed(feed => ({ ...feed, digests: { ...feed.digests, [key]: { text, at: new Date().toISOString() } } }))
+  } catch (error) {
+    if (error?.code !== 'cancelled') toast(explain(error))
+  } finally {
+    setBusy('')
+  }
+}
+
+const issueText = () => pitching()
+  ? core.pitchMarkdown(company().name, state.domain || 'all sectors', state.feed.digests[pitchKey()]?.text ?? '')
+  : core.issueMarkdown(issueTitle(), state.feed.digests[issueKey()]?.text ?? '', papers(), state.config.sources, Date.now())
+const issueName = () => (pitching() ? 'Pitch note' : 'Briefing')
+
+function copyIssue() {
+  navigator.clipboard.writeText(issueText()).then(
+    () => toast(`${issueName()} copied as Markdown`),
+    () => toast('Copying was blocked here.'),
+  )
+}
+
+async function saveIssue() {
+  const name = `${new Date().toISOString().slice(0, 10)}-${issueKey().toLowerCase().replace(/[^a-z0-9]+/g, '-')}${pitching() ? '-pitch' : ''}.md`
+  try {
+    if (host.live) {
+      await host.desktop.fs.writeFile(`${DIR}/issues/${name}`, issueText(), 'utf8')
+      toast(`Saved to ${DIR}/issues/${name}`)
+      host.desktop.shell.showItemInFolder(`${DIR}/issues/${name}`).catch(() => {})
+    } else {
+      await host.downloads.save({ filename: name, data: issueText() })
+      toast(`${issueName()} saved`)
+    }
+  } catch (error) {
+    if (error?.code !== 'declined') toast('Could not save here. Copy it instead.')
+  }
+}
+
+/** Below 980px the papers and Claude's pane take turns. */
+function setPane(name) {
+  document.body.dataset.pane = name
+  $('to-brief').setAttribute('aria-pressed', String(name === 'brief'))
+  $('to-papers').setAttribute('aria-pressed', String(name === 'papers'))
+}
+
+/** Restarts the short fade that says "this is new content". */
+function swap(el) {
+  el.classList.remove('swap')
+  void el.offsetWidth
+  el.classList.add('swap')
+}
+
+/** Claude's pane shows the briefing or the pitch. */
+function setView(name) {
+  state.view = name
+  renderBrief()
+  swap($('brief'))
+  $('brief').parentElement.scrollTop = 0
+}
+
+function choose(domain) {
+  Object.assign(state, { domain, sourceId: '', articleId: '' })
+  tune()
+  renderList()
+  renderBrief()
+  for (const column of document.querySelectorAll('.col')) column.scrollTop = 0
+  swap($('list'))
+  swap($('brief'))
+  // On a narrow window the shelf scrolls sideways: once the cover has opened, bring it into view.
+  setTimeout(() => {
+    const open = $('shelf').querySelector('.open')
+    if (open) $('shelf').scrollLeft = open.offsetLeft - 12
+  }, 600)
+}
+
+/** A mark on the open cover was pressed: go to that journal's papers. */
+function pin(sourceId) {
+  const source = state.config.sources.find(found => found.id === sourceId)
+  if (!source) return
+  if (state.query) {
+    state.query = $('search').value = ''
+    renderList()
+  }
+  state.sourceId = sourceId
+  point(sourceId)
+  if (state.order !== 'journal' || state.onlyNew) {
+    Object.assign(state, { order: 'journal', onlyNew: false })
+    renderList()
+  }
+  const group = $('list').querySelector(`[data-source="${CSS.escape(sourceId)}"]`)
+  if (!group) return toast(`${source.name}: ${standingNote(source)}.`)
+  setPane('papers')
+  group.scrollIntoView({ block: 'start' })
+  group.classList.remove('hit')
+  void group.offsetWidth // restarts the highlight when the same journal is pressed twice
+  group.classList.add('hit')
+}
+
+const rowOf = articleId => $('list').querySelector(`details[data-id="${CSS.escape(articleId)}"]`)
+
+/** Opens a paper where it sits in the list; its `toggle` then fills in the body. */
+function openPaper(articleId) {
+  if (!rowOf(articleId) && (state.query || state.onlyNew)) {
+    state.query = $('search').value = ''
+    state.onlyNew = false
+    renderList()
+  }
+  const row = rowOf(articleId)
+  if (!row) return
+  setPane('papers')
+  row.open = true
+  row.scrollIntoView({ block: 'start' })
+}
+
+// ---------- drawing ----------
+
+function render() {
+  renderShelf()
+  renderList()
+  renderBrief()
+  renderStatus()
+}
+
+/** While Claude writes, only the two places that show its words are redrawn. */
+function renderWork() {
+  renderBrief()
+  renderPaper()
+}
+
+function renderStatus() {
+  const at = state.feed.fetchedAt
+  $('status').textContent = state.busy === 'refresh' ? state.progress || 'Refreshing' : host.live ? `Live, ${at ? `updated ${core.timeAgo(at, Date.now())}` : 'not fetched yet'}` : `Snapshot of ${day(at)}`
+  $('refresh').hidden = !host.live
+  $('refresh').disabled = Boolean(state.busy)
+}
+
+/** How tall a source's mark stands: full height today, about half after a week, none after four months. */
+const freshness = at => (at?.newest ? 1 - Math.min(1, Math.log1p(Math.max(0, asOf() - at.newest) / 21600000) / Math.log1p(480)) : 0)
+
+/** The shelf: one photographic cover per sector, each carrying what its open state shows. */
+function renderShelf() {
+  const { sources } = state.config
+  const stands = standing()
+  fill($('shelf'), ['', ...core.domainsOf(sources)].map(domain => {
+    const look = plate(domain)
+    const name = domain || 'All sectors'
+    const inside = papers(domain)
+    const fresh = inside.filter(isNew).length
+    const said = !domain && state.notice
+    return h('div.plate', { 'data-domain': domain, style: `--tint: ${look.tint}; --deep: ${look.deep}; --pale: ${look.pale}` },
+      h('img', { src: look.image, alt: '', onerror: event => event.target.remove() }),
+      h('button.spine', { title: name, onclick: () => choose(domain) },
+        fresh > 0 && h('span.fresh', {}, String(fresh), h('span.sr', {}, ' new, ')),
+        h('span.name', {}, name)),
+      h('div.cover', {},
+        h('div.caption', {},
+          h('h2', {}, name),
+          h('p.stat', {}, inside.length
+            ? `${count(inside.length, 'paper')} from ${count(new Set(inside.map(article => article.sourceId)).size, 'source')}${fresh ? `, ${fresh} new` : ''}`
+            : 'No papers yet'),
+          said && h('p', {}, said.text),
+          said && (said.action || said.steps) && h('div.acts', {},
+            said.action && h('button.btn.primary', { onclick: said.action.run }, said.action.label),
+            said.steps && h('button.btn', { popovertarget: 'howto' }, 'How to install'))),
+        domain && h('div.marks', {}, sources.filter(source => source.domain === domain).map(source =>
+          h('i', {
+            'data-id': source.id,
+            class: !source.feed ? 'none' : !source.on ? 'off' : state.feed.errors?.[source.id] ? 'bad' : '',
+            style: `--v: ${freshness(stands.get(source.id)).toFixed(3)}`,
+          }))),
+        h('p.readout')))
+  }))
+  tune()
+}
+
+/** Opens the tuned sector's cover and stands the rest up as spines. Nothing is rebuilt, so the covers slide. */
+function tune() {
+  for (const each of $('shelf').children) {
+    const open = each.dataset.domain === state.domain
+    each.classList.toggle('open', open)
+    each.querySelector('.spine').setAttribute('aria-pressed', String(open))
+    each.querySelector('.cover').inert = !open
+  }
+  const look = plate(state.domain)
+  for (const name of ['tint', 'deep', 'pale']) document.documentElement.style.setProperty(`--${name}`, look[name])
+  // Two layers take turns, so one photograph fades into the next behind the glass.
+  const layers = [...$('ambient').children]
+  const shown = layers.find(layer => layer.classList.contains('on'))
+  if (shown?.dataset.key !== look.key) {
+    const next = layers.find(layer => layer !== shown)
+    next.dataset.key = look.key
+    next.style.backgroundImage = `url("${look.image}"), linear-gradient(160deg, ${look.pale}, ${look.deep})`
+    next.classList.add('on')
+    shown?.classList.remove('on')
+  }
+  point(state.sourceId)
+}
+
+/** Lights a source's mark on the open cover and names it there. With none, the line is empty. */
+function point(sourceId) {
+  const cover = $('shelf').querySelector('.plate.open .cover')
+  if (!cover) return
+  for (const old of cover.querySelectorAll('i.pin')) old.classList.remove('pin')
+  const mark = sourceId ? cover.querySelector(`i[data-id="${CSS.escape(sourceId)}"]`) : null
+  const source = mark && state.config.sources.find(found => found.id === sourceId)
+  mark?.classList.add('pin')
+  cover.querySelector('.readout').textContent = source ? `${source.name}, ${standingNote(source, standing().get(sourceId))}` : ''
+}
+
+/** Some journals send their titles in capitals. Those are shown in title case; the stored title is untouched. */
+// ponytail: naive title case, so an acronym inside an all-capitals title loses its capitals.
+const SMALL = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'for', 'and', 'or', 'to', 'at', 'by', 'with', 'from', 'as'])
+const shown = title => /[a-z]/.test(title) ? title : title.toLowerCase().replace(/[a-z][a-z'’]*/g, (word, at) =>
+  at && SMALL.has(word) && !/[:.?!]\s*$/.test(title.slice(0, at)) ? word : word[0].toUpperCase() + word.slice(1))
+
+/** Newest first under "new, this week, earlier", or each journal's papers under its name. */
+function setOrder(order) {
+  state.order = order
+  renderList()
+  $('list').parentElement.scrollTop = 0
+  swap($('list'))
+}
+
+function renderList() {
+  const all = visible()
+  const found = state.onlyNew ? all.filter(isNew) : all
+  const fresh = all.filter(isNew).length
+  const now = Date.now()
+  const byJournal = state.order === 'journal'
+  const sources = new Map(state.config.sources.map(source => [source.id, source]))
+  const groups = byJournal
+    ? Map.groupBy(found, article => article.sourceId)
+    : Map.groupBy(found, article => (isNew(article) ? `New ${newSpan()}` : asOf() - Date.parse(stamp(article)) < 7 * 86400000 ? 'Past week' : 'Earlier'))
+  const cover = domain => h('img.thumb', { src: plate(domain).image, alt: '', title: domain, onerror: event => event.target.remove() })
+  const press = (label, on, run) => h('button', { 'aria-pressed': String(on), onclick: run }, label)
+  fill($('meta'),
+    h('span', { id: 'tally' }, all.length ? `${count(all.length, state.query ? 'result' : 'paper')}${fresh ? `, ${fresh} new` : ''}` : ''),
+    h('button.chip', { 'aria-pressed': String(state.onlyNew), disabled: !fresh && !state.onlyNew, onclick: () => { state.onlyNew = !state.onlyNew; renderList() } }, 'New only'),
+    h('div.tabs', { role: 'group', 'aria-label': 'Order' }, press('Newest', !byJournal, () => setOrder('new')), press('By journal', byJournal, () => setOrder('journal'))))
+  fill($('list'),
+    [...groups].map(([key, list]) => {
+      const journal = byJournal && sources.get(key)
+      return h('section.group', byJournal ? { 'data-source': key } : {},
+        h('h2', {}, byJournal
+          // With every sector in view, a thumbnail of its cover says which one a journal belongs to.
+          ? [!state.domain && journal && cover(journal.domain), journal?.name ?? 'Unknown source', journal?.publisher && h('small', {}, journal.publisher)]
+          : [key, h('small', {}, String(list.length))]),
+        list.map(article => {
+          const source = sources.get(article.sourceId)
+          return h(`details.paper${isNew(article) ? '.new' : ''}`, { name: 'paper', 'data-id': article.id, open: article.id === state.articleId },
+            h('summary', {},
+              isNew(article) && h('span.dot', {}, h('span.sr', {}, 'New. ')),
+              h('span.title', {}, shown(article.title)),
+              h('span.side', {},
+                article.link.startsWith('https://') && h('a.go', { href: article.link, target: '_blank', rel: 'noopener', title: 'Open the paper', 'aria-label': 'Open the paper' }, icon('open')),
+                h('time', { dateTime: stamp(article) }, core.timeAgo(stamp(article), now)),
+                icon('chevron')),
+              (!byJournal || article.authors) && h('span.from', {},
+                !byJournal && !state.domain && source && cover(source.domain),
+                !byJournal && h('b', {}, source?.name ?? 'Unknown source'),
+                article.authors && h('span', {}, article.authors))),
+            h('div.body'))
+        }))
+    }),
+    found.length === 0 && h('p.empty', {}, state.query ? `No paper matches “${state.query}”.` : state.onlyNew ? 'Nothing new here yet.' : host.live ? 'No papers here yet. Refresh the feed, or switch on more feeds in Settings.' : 'The snapshot has no papers here.'),
+  )
+  renderPaper()
+}
+
+/** Fills the body of the one open paper. */
+function renderPaper() {
+  const row = state.articleId && rowOf(state.articleId)
+  const article = row && state.feed.articles.find(found => found.id === state.articleId)
+  if (!article) return
+  const source = sourceOf(article)
+  const working = state.busy === `summary:${article.id}`
+  const summary = working ? state.draft || 'Claude is reading…' : state.feed.summaries[article.id]
+  fill(row.lastChild,
+    h('p.by', {}, [article.authors || 'No authors listed', day(article.date)].filter(Boolean).join(', ')),
+    summary && h('p.sum', {}, h('b', {}, 'Summary by Claude. '), summary),
+    h('p', {}, h('b', {}, 'Abstract. '), article.abstract || (host.live
+      ? 'The publisher supplied none, so a summary can only restate the title.'
+      : 'The snapshot carries titles only. Abstracts arrive with live feeds, in the desktop app.')),
+    h('div.acts', {},
+      (working || !state.feed.summaries[article.id]) && claudeButton('Summarise', () => summarise(article), working, ''),
+      article.link.startsWith('https://') && h('a.btn', { href: article.link, target: '_blank', rel: 'noopener' }, 'Open the paper', icon('open'))),
+    source && h('p.note', {}, `${[source.publisher, source.kind, source.origin].filter(Boolean).join(', ')}. ${source.focus ?? ''}`),
+  )
+}
+
+/** Bold, italics and https links become elements; every other character stays text. */
+function inline(text, findPaper) {
+  const parts = []
+  const marks = /\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g
+  let from = 0
+  // Claude often writes "**Title**: sentence". A linked title sits on a line of its own, so the colon would open the sentence.
+  let cited = false
+  const after = piece => (cited ? piece.replace(/^\s*[:\u2013\u2014-]\s*/, ' ') : piece)
+  for (const found of text.matchAll(marks)) {
+    parts.push(after(text.slice(from, found.index)))
+    const paper = found[1] && findPaper?.(found[1])
+    cited = Boolean(paper)
+    if (paper) parts.push(h('button.link', { onclick: () => openPaper(paper.id) }, h('strong', {}, found[1])))
+    else if (found[1]) parts.push(h('strong', {}, found[1]))
+    else if (found[2]) parts.push(h('em', {}, found[2]))
+    else parts.push(h('a', { href: found[4], target: '_blank', rel: 'noopener' }, found[3]))
+    from = found.index + found[0].length
+  }
+  return [...parts, after(text.slice(from))]
+}
+
+/** The few shapes a briefing uses: headings, bullets, rules, paragraphs. Built as nodes, never parsed as HTML. */
+function markdown(text, findPaper) {
+  const root = h('div.prose')
+  let list = null
+  for (const line of text.split('\n').map(raw => raw.trim())) {
+    const heading = line.match(/^(#{1,3})\s+(.*)/)
+    const bullet = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)/)
+    if (!bullet) list = null
+    if (!line) continue
+    // A third-level heading that is a paper's title (a pitch note has these) opens that paper.
+    const cited = heading?.[1].length === 3 && findPaper?.(heading[2].replace(/\*\*/g, '').trim())
+    if (heading) root.append(h(`h${heading[1].length}`, {}, cited ? h('button.link', { onclick: () => openPaper(cited.id) }, shown(cited.title)) : inline(heading[2], findPaper)))
+    else if (bullet) (list ??= root.appendChild(h('ul'))).append(h('li', {}, inline(bullet[1], findPaper)))
+    else if (/^-{3,}$/.test(line)) root.append(h('hr'))
+    else root.append(h('p', {}, inline(line, findPaper)))
+  }
+  return root
+}
+
+/** The button that asks Claude. While its own request runs, it is the Stop button. */
+const claudeButton = (label, run, mine, kind = '.primary') =>
+  mine && host.stop
+    ? h('button.btn', { onclick: () => host.stop?.() }, 'Stop')
+    : h(`button.btn${kind}`, { disabled: Boolean(state.busy) || !canAsk(), title: canAsk() ? null : 'Claude is not available in this view', onclick: run }, label)
+
+/** A pitch note is a briefing whose bullets carry a label: the label gets its own column. */
+function pitchNodes(text, findPaper) {
+  const root = markdown(text, findPaper)
+  root.classList.add('pitch')
+  for (const item of root.querySelectorAll('li')) {
+    const label = item.firstChild?.nodeType === 3 && item.firstChild.data.match(/^(Lead|Offer|Convertible work|Opener):\s*/)
+    if (!label) continue
+    item.firstChild.data = item.firstChild.data.slice(label[0].length)
+    item.replaceChildren(h('b', {}, label[1]), h('span', {}, ...item.childNodes))
+    item.className = 'kv'
+  }
+  return root
+}
+
+function renderBrief() {
+  if (!state.feed) return
+  const pitch = pitching()
+  const inIssue = papers()
+  const kept = state.feed.digests[pitch ? pitchKey() : issueKey()]
+  const working = state.busy === (pitch ? 'pitch' : 'issue')
+  const byTitle = new Map(inIssue.map(article => [article.title.toLowerCase(), article]))
+  const findPaper = title => byTitle.get(title.toLowerCase().replace(/[.:,]$/, ''))
+  const sources = new Set(inIssue.map(article => article.sourceId)).size
+  const fresh = inIssue.filter(isNew).length
+  const newest = Math.min(40, inIssue.length)
+  const scope = state.domain || 'All sectors'
+  const who = company().name
+  const draw = pitch ? pitchNodes : markdown
+  const page = (title, ...words) => h('div.prose', {}, h('h1', {}, title), words.map(line => h('p', {}, line)))
+  const nothing = 'Nothing in yet. Refresh the feed, or switch on more feeds in Settings.'
+  const body = working
+    ? [state.draft ? draw(state.draft) : h('p.deck', {}, `Claude is reading the ${newest} newest papers${pitch ? ' for openings' : ''}…`)]
+    : kept
+      ? [draw(kept.text, findPaper), h('p.colophon', {}, pitch
+          ? `Suggested by Claude ${core.timeAgo(kept.at, Date.now())}. A lead here is a kind of buyer to look for, not a checked contact: read the paper before you write to anyone.`
+          : `Written by Claude ${core.timeAgo(kept.at, Date.now())}, from the newest of ${count(inIssue.length, 'paper')}.`)]
+      : pitch
+        ? [page(`What ${who} can pitch`, inIssue.length
+            ? `Claude reads the ${newest} newest papers in ${scope} against what ${who} sells and picks the few that open a conversation: who to approach, what to offer, a first piece of paid work, and a line to open with.`
+            : nothing),
+          h('p.colophon', {}, 'The company profile it works from is under Settings, Pitch.')]
+        : [page(scope, inIssue.length
+            ? `${count(inIssue.length, 'paper')} from ${count(sources, 'source')}${fresh ? `, ${fresh} of them new` : ''}. No briefing yet. Claude writes one from the ${newest} newest when you press the button, and only then.`
+            : nothing)]
+  const tab = (name, label) => h('button', { 'aria-pressed': String(state.view === name), onclick: () => setView(name) }, label)
+  const none = pitch ? !kept : inIssue.length === 0
+  fill($('brief'),
+    h('div.head', {},
+      h('div.tabs', { role: 'group', 'aria-label': 'What Claude writes' }, tab('brief', 'Briefing'), tab('pitch', 'Pitch')),
+      claudeButton(kept ? 'Rewrite' : pitch ? 'Find openings' : 'Write the briefing', () => write(pitch), working, kept ? '' : '.primary'),
+      h('button.btn', { disabled: none, onclick: copyIssue, title: 'Copy as Markdown' }, 'Copy'),
+      (host.live || host.downloads) && h('button.btn', { disabled: none, onclick: saveIssue, title: 'Save as a Markdown file' }, 'Save')),
+    ...body)
+}
+
+// ---------- feeds and settings ----------
+
+function picker(options, current, onPick, label) {
+  const all = options.some(([value]) => String(value) === String(current)) ? options : [[current, String(current)], ...options]
+  return h('select', { 'aria-label': label, onchange: event => onPick(event.target.value) },
+    all.map(([value, text]) => h('option', { value: String(value), selected: String(value) === String(current) }, text)))
+}
+
+const setSetting = part => saveConfig(config => ({ ...config, settings: { ...config.settings, ...part } }))
+const setSource = (id, part) => saveConfig(config => ({ ...config, sources: config.sources.map(source => (source.id === id ? { ...source, ...part } : source)) }))
+
+function sourceRow(source, domains) {
+  const feed = source.feed
+  const badge = !feed ? 'no feed' : feed.type === 'crossref' ? `ISSN ${feed.issn}` : feed.note ? 'RSS, publisher news' : 'RSS'
+  const name = h('input.text', { value: source.name, 'aria-label': 'Name' })
+  const address = h('input.text', { value: feed?.issn ?? feed?.url ?? '', placeholder: 'ISSN, or the https:// address of an RSS feed', 'aria-label': 'ISSN or feed address' })
+  const where = picker(domains.map(domain => [domain, domain]), source.domain, () => {}, 'Domain')
+  const problem = h('p.problem', { role: 'alert' })
+  const save = async () => {
+    const typed = address.value.trim()
+    const unchanged = typed === (feed?.issn ?? feed?.url ?? '')
+    const parsed = typed ? core.sourceFromText(typed, '', [])?.feed : null
+    if (typed && !parsed) return void (problem.textContent = 'That is neither an ISSN (1234-5678) nor a web address.')
+    const next = unchanged ? feed : parsed
+    await setSource(source.id, { name: name.value.trim() || source.name, domain: where.value, feed: next, on: next ? source.on : false })
+    renderSheet()
+  }
+  const remove = async () => {
+    await saveConfig(config => ({ ...config, sources: config.sources.filter(other => other.id !== source.id) }))
+    renderSheet()
+  }
+  return h('div.src', {},
+    h('input.switch', { type: 'checkbox', role: 'switch', checked: source.on && Boolean(feed), disabled: !feed, 'aria-label': `Fetch ${source.name}`, onchange: event => setSource(source.id, { on: event.target.checked }) }),
+    h('details', {},
+      h('summary', {},
+        h('span.name', {}, source.name, h('span.who', {}, [source.publisher, source.status === 'caution' && 'flagged in the sheet'].filter(Boolean).join(', '))),
+        h('span.badge', {}, badge)),
+      h('div.edit', {}, name, address, where,
+        h('div.acts', {}, h('button.btn', { onclick: save }, 'Save'), source.status === 'added' && h('button.btn.quiet', { onclick: remove }, 'Remove')),
+        problem)))
+}
+
+function renderSheet() {
+  const { settings, sources } = state.config
+  const who = company()
+  const domains = core.domainsOf(sources)
+  if (!domains.includes(sheet.domain)) sheet.domain = state.domain || domains[0]
+  const live = sources.filter(source => source.on && source.feed).length
+  const verdict = h('p.hint', { role: 'status' })
+  const test = async event => {
+    event.target.disabled = true
+    verdict.textContent = 'Asking Claude Code…'
+    verdict.textContent = await askLocal('Reply with exactly: READY', 'haiku').then(
+      reply => (reply.includes('READY') ? 'Connected: Claude Code answered.' : `Claude Code answered something unexpected: ${reply.slice(0, 120)}`),
+      error => `Not connected: ${error.message} Open a terminal, run “claude”, sign in, then test again.`,
+    )
+    event.target.disabled = false
+  }
+  const add = h('input.text', { placeholder: 'ISSN or RSS address, then a name', 'aria-label': 'Add a feed to this domain' })
+  const problem = h('p.problem', { role: 'alert' })
+  const addSource = async () => {
+    const made = core.sourceFromText(add.value, sheet.domain, state.config.sources)
+    if (!made) return void (problem.textContent = 'Start with an ISSN (1234-5678) or a web address, then the name.')
+    await saveConfig(config => ({ ...config, sources: [...config.sources, made] }))
+    renderSheet()
+  }
+  add.addEventListener('keydown', event => event.key === 'Enter' && addSource())
+
+  fill($('sheet-body'),
+    h('h3', {}, 'Refresh'),
+    h('label.field', {}, h('span', {}, 'Check for new papers'), picker(core.POLL_CHOICES.map(minutes => [minutes, core.pollLabel(minutes)]), settings.pollMinutes, value => setSetting({ pollMinutes: Number(value) }))),
+    h('label.field', {}, h('span', {}, 'From each source, keep'), picker([2, 4, 6, 10].map(amount => [amount, `${amount} newest`]), settings.perSource, value => setSetting({ perSource: Number(value) }))),
+    h('p.hint', {}, host.live
+      ? `${live} of ${sources.length} sources are fetched. The app checks while its window is open or minimised.`
+      : 'Checking on a timer runs in the desktop app. In this view these choices are kept in this browser only.'),
+
+    h('h3', {}, 'Claude'),
+    h('label.field', {}, h('span', {}, 'Summaries and briefings are written by'),
+      picker([['claude', 'Claude, built in'], ['local', 'Claude Code on this computer']], settings.summariser, value => setSetting({ summariser: value }))),
+    host.live && h('div.acts', {}, h('button.btn', { onclick: test }, 'Test Claude Code'), verdict),
+    h('p.hint', {}, host.live
+      ? ['Papers, summaries, briefings and these settings live in ', h('code', {}, DIR), ', which the Newsletter mod in Claude Code reads too. What one writes, the other shows within a minute.']
+      : 'Claude Code on this computer answers only in the desktop app. Until then the built-in Claude writes, on your own Claude usage, and only when you press a button.'),
+
+    host.live && h('h3', {}, 'Access'),
+    host.live && h('p.hint', {}, ['Live feeds run on one permission, which Claude calls full access: it is the only one that covers files and programs. This app uses it to keep its files in ', h('code', {}, DIR), ', to run curl to fetch the feeds, and to run Claude Code when you choose it above. It reads, writes and runs nothing else.']),
+    // The page starts again afterwards, so it reads the new answer the same way it read the first one.
+    host.live && h('div.acts', {}, h('button.btn', { onclick: () => host.desktop.permissions.manage().then(() => location.reload(), console.error) }, 'Change permissions')),
+
+    h('h3', {}, 'Pitch'),
+    h('label.field', {}, h('span', {}, 'Company'),
+      h('input.text', { value: who.name, onchange: event => setSetting({ company: { ...who, name: event.target.value.trim() || core.COMPANY.name } }) })),
+    h('label.field', { style: 'align-items: flex-start' }, h('span', {}, 'What it sells'),
+      h('textarea.text', { rows: 6, value: who.offer, onchange: event => setSetting({ company: { ...who, offer: event.target.value.trim() || core.COMPANY.offer } }) })),
+    h('p.hint', {}, 'The Pitch view hands this to Claude along with the newest papers. It is kept with the other settings.'),
+
+    h('h3', {}, 'Feeds'),
+    h('label.field', {}, h('span', {}, 'Sector'), picker(domains.map(domain => [domain, domain]), sheet.domain, value => { sheet.domain = value; renderSheet() })),
+    ...sources.filter(source => source.domain === sheet.domain).map(source => sourceRow(source, domains)),
+    h('div.src', {}, h('div.edit', { style: 'flex: 1; padding: 0' }, h('div.acts', {}, add, h('button.btn', { onclick: addSource }, 'Add')), problem)),
+  )
+}
+
+// ---------- the installed app ----------
+
+/** The app's icon: two spines and an open cover, as on the shelf. */
+function drawIcon(size) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
+  const pen = canvas.getContext('2d')
+  const u = size / 20
+  pen.fillStyle = '#1d2433'
+  pen.beginPath()
+  pen.roundRect(u, u, 18 * u, 18 * u, 4.4 * u)
+  pen.fill()
+  for (const [x, y, wide, tall, lit] of [[3.6, 5.5, 2.6, 9], [7.3, 4, 5.4, 12, true], [13.8, 5.5, 2.6, 9]]) {
+    pen.fillStyle = lit ? '#ffc46b' : '#e9edf5'
+    pen.beginPath()
+    pen.roundRect(x * u, y * u, wide * u, tall * u, 1.1 * u)
+    pen.fill()
+  }
+  return canvas.toDataURL('image/png')
+}
+
+async function goLive() {
+  host.live = true
+  try {
+    await load()
+  } catch (error) {
+    host.live = false
+    return notice(`Could not read ${DIR}: ${error.message}. Showing the built-in snapshot; nothing was written.`)
+  }
+  notice('')
+  render()
+  tick()
+}
+
+/** Asked only from a press: the first call that needs a permission must follow something the person did. */
+function offerAccess(access) {
+  const { permissions } = host.desktop
+  if (access === 'granted') return goLive()
+  if (access === 'prompt')
+    return notice(`Live feeds are off. To fetch the journals itself the app needs one permission, which Claude calls full access. It uses it only to keep the feed in ${DIR}, to run curl, and to run Claude Code if you choose that in Settings.`, {
+      label: 'Turn on live feeds',
+      run: () => permissions.request(['full-access']).then(now => offerAccess(now['full-access']), console.error),
+    }, true)
+  if (access === 'denied')
+    return notice('Access was declined, so this shows the built-in snapshot.', {
+      label: 'Open permissions',
+      run: () => permissions.manage().then(() => permissions.state('full-access')).then(offerAccess, console.error),
+    }, true)
+  notice('Full access is not available here, so this shows the built-in snapshot.', null, true)
+}
+
+function offerInstall(installed) {
+  const { install } = host.desktop ?? {}
+  const open = installed === 'installed' && install?.open
+  const words = `A snapshot of ${day(state.feed.fetchedAt)}. As a desktop app it fetches the journals live.`
+  // Step 1 names a button; say so when this view has none, instead of sending people to look for it.
+  if (!open && installed !== 'available') return notice(`${words} To install it, open this page from its link in the Claude desktop app.`, null, true)
+  notice(words, {
+    label: open ? 'Open the app' : 'Install as app',
+    run: () => install[open ? 'open' : 'request']().then(result => result !== 'opened' && result !== 'cancelled' && offerInstall(result), console.error),
+  }, true)
+}
+
+async function connect() {
+  use('sample').then(sample => { host.sample = sample; renderWork() })
+  use('downloads').then(downloads => { host.downloads = downloads; renderBrief() })
+  const desktop = (host.desktop = await use('desktop'))
+  if (!desktop?.fs) return offerInstall(await desktop?.install?.state().catch(() => 'unavailable'))
+  document.documentElement.classList.add('installed')
+  desktop.os.platform().then(platform => document.documentElement.classList.toggle('mac', platform === 'darwin'), console.error)
+  desktop.app.dock.setIcon(drawIcon(256)).catch(console.error)
+  desktop.window.setOptions(WINDOW).catch(console.error)
+  addEventListener('focus', () => desktop.app.dock.setBadge('').catch(() => {}))
+  offerAccess(await desktop.permissions.state('full-access').catch(() => 'unavailable'))
+}
+
+/** Once a minute: pick up what the mod changed, then refresh if the chosen interval has passed. */
+async function tick() {
+  renderStatus()
+  if (!host.live || state.busy) return
+  try {
+    const changed = (await Promise.all(['config.json', 'feed.json'].map(async name => (await modified(name)) !== host.seen[name]))).some(Boolean)
+    if (changed) {
+      await load()
+      render()
+    }
+    if (core.isDue(state.feed, state.config.settings, Date.now())) await refreshFeed()
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+// ---------- start ----------
+
+$('refresh').append(icon('refresh'), h('span', {}, 'Refresh'))
+$('refresh').setAttribute('aria-label', 'Refresh the feed')
+$('refresh').addEventListener('click', refreshFeed)
+$('open-sheet').append(icon('sliders'), h('span', {}, 'Settings'))
+$('open-sheet').setAttribute('aria-label', 'Feeds and settings')
+$('open-sheet').addEventListener('click', () => { renderSheet(); $('sheet').showModal() })
+$('close-sheet').append(icon('close'))
+$('close-sheet').addEventListener('click', () => $('sheet').close())
+$('search').before(icon('search'))
+$('search').addEventListener('input', event => { state.query = event.target.value; renderList() })
+$('to-brief').addEventListener('click', () => setPane('brief'))
+$('to-papers').addEventListener('click', () => setPane('papers'))
+
+// The shelf: hovering a mark on the open cover names its journal, pressing one goes to it, and the arrow keys step through the sectors.
+$('shelf').addEventListener('pointerover', event => event.target.dataset?.id && point(event.target.dataset.id))
+$('shelf').addEventListener('pointerout', event => event.target.dataset?.id && point(state.sourceId))
+$('shelf').addEventListener('click', event => event.target.dataset?.id && pin(event.target.dataset.id))
+$('shelf').addEventListener('keydown', event => {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  const stops = [...$('shelf').querySelectorAll('.spine')]
+  const next = stops[stops.indexOf(document.activeElement) + (event.key === 'ArrowRight' ? 1 : -1)]
+  if (!next) return
+  event.preventDefault()
+  next.focus()
+  next.click()
+})
+// Reading: once a pane is scrolled the shelf folds down to a strip, and unfolds again at the top.
+for (const column of document.querySelectorAll('.col'))
+  column.addEventListener('scroll', () => {
+    if (column.scrollTop > 90 && column.scrollHeight - column.clientHeight > 320) document.body.classList.add('reading')
+    else if (column.scrollTop < 8) document.body.classList.remove('reading')
+  }, { passive: true })
+
+// `toggle` does not bubble, so it is caught on the way down. Opening one paper closes the last (they share a name).
+$('list').addEventListener('toggle', event => {
+  const row = event.target
+  if (!row.matches?.('details.paper')) return
+  if (row.open) state.articleId = row.dataset.id
+  else if (state.articleId === row.dataset.id) state.articleId = ''
+  renderPaper()
+}, true)
+
+addEventListener('keydown', event => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)
+  if (event.key === '/' && !typing && !$('sheet').open) { event.preventDefault(); $('search').focus() }
+})
+// A press whose work failed part-way says so instead of doing nothing.
+addEventListener('unhandledrejection', event => toast(`That did not work: ${event.reason?.message ?? 'unknown error'}`))
+// A Markdown export of the page gets every paper in view, one row each.
+addEventListener('claude:export', event => event.detail.setRows('#list', visible().map(article => ({ Title: article.title, Source: sourceOf(article)?.name ?? '', Published: stamp(article).slice(0, 10), Link: article.link }))))
+
+async function start(kept) {
+  kept ??= {}
+  await load()
+  state.query = $('search').value = kept.query ?? ''
+  state.view = kept.view === 'pitch' ? 'pitch' : 'brief'
+  state.order = kept.order === 'journal' ? 'journal' : 'new'
+  renderShelf()
+  renderStatus()
+  choose(core.domainsOf(state.config.sources).includes(kept.domain) ? kept.domain : '')
+  if (kept.articleId) openPaper(kept.articleId)
+  setInterval(tick, 60000)
+  connect()
+}
+
+// A new version reloads the page for everyone who has it open: keep where they were.
+const hot = window.claude?.hot
+hot?.snapshot?.(() => ({ domain: state.domain, query: state.query, articleId: state.articleId, view: state.view, order: state.order }))
+if (hot?.ready) hot.ready(start)
+else start(hot?.data ?? {})
+</script>
+</body>
+</html>

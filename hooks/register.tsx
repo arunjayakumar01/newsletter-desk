@@ -10,8 +10,10 @@ import { SOURCES } from './sources.js'
 
 const PANE = 'newsletter'
 const TITLE = 'Newsletter desk'
-/** The glass desktop app: the same engine as an installable artifact. */
-const APP_URL = 'https://claude.ai/artifact/PUPYtKESyroerdzYej8UGa'
+/** The desktop app is a page each person keeps in their own Claude, so its link is a setting, not a constant. */
+const APP_PAGES = 'https://claude.ai/artifact/'
+/** The saved link, if it is one this pane may show as a button: a page on claude.ai and nothing else. */
+const appLink = (config: Config) => (config.settings.appUrl?.startsWith(APP_PAGES) ? config.settings.appUrl : '')
 const AGENT = 'newsletter-desk/0.1'
 const ROWS = 8
 const EMPTY: FeedFile = { v: 1, fetchedAt: '', articles: [], summaries: {}, digests: {}, errors: {} }
@@ -218,7 +220,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'newsletter',
       description: 'Open the newsletter desk: new papers from your journals, briefed by Claude',
-      argumentHint: '[refresh]',
+      argumentHint: '[refresh | app <link>]',
     })
     if (e.isInteractive) {
       $.clock.every(60_000, () => {
@@ -230,10 +232,21 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'newsletter' }, async ($, e) => {
+    const [word, link = ''] = e.args.trim().split(/\s+/)
+    if (word === 'app') {
+      if (!link.startsWith(APP_PAGES))
+        return { text: `Give the link of your own copy of the app page. It starts with ${APP_PAGES} and the README says how to make one.` }
+      try {
+        await changeConfig($, one => ({ ...one, settings: { ...one.settings, appUrl: link } }))
+      } catch (error) {
+        return { text: `The link was not saved: ${message(error)}` }
+      }
+    }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
-    if (e.args.trim() === 'refresh') void runRefresh($)
+    if (word === 'refresh') void runRefresh($)
+    const saved = word === 'app' ? ' Its Open the desktop app button now opens your page.' : ''
 
-    return { text: opened.isPlaced ? `${TITLE} is open.` : `${TITLE} cannot open here: ${opened.reason}` }
+    return { text: opened.isPlaced ? `${TITLE} is open.${saved}` : `${TITLE} cannot open here: ${opened.reason}` }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -528,7 +541,7 @@ export const register: Register = on => {
           <Button key="brief" label="Brief me" onPress={go({ screen: 'brief' })} />
           <Button key="pitch" label="Pitch" onPress={go({ screen: 'pitch' })} />
           <Button key="sources" label="Sources" onPress={go({ screen: 'sources' })} />
-          <Link href={APP_URL} label="Open the desktop app" />
+          {appLink(config) !== '' && <Link href={appLink(config)} label="Open the desktop app" />}
         </Box>
         {status}
         {papers.length === 0 && (

@@ -24,7 +24,8 @@ export type Article = {
 }
 /** Who the pitch note is written for, and what they sell. */
 export type Company = { name: string; offer: string }
-export type Settings = { pollMinutes: number; perSource: number; summariser: string; company?: Partial<Company> }
+/** appUrl: the link of this person's own copy of the desktop app page, saved by `/newsletter app <link>`. */
+export type Settings = { pollMinutes: number; perSource: number; summariser: string; company?: Partial<Company>; appUrl?: string }
 export type Config = { v: 1; sources: Source[]; settings: Settings }
 export type FeedFile = {
   v: 1
