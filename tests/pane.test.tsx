@@ -193,3 +193,28 @@ test('Refresh fetches the feed and lists its paper, on terminal and desktop', as
   expect(fetched[0]).toMatch(/api\.crossref\.org\/journals\/0308-521X\/works/)
   expect(JSON.parse(files.get(`${HOME}/.claude/newsletter/feed.json`) ?? '{}').articles).toHaveLength(1)
 })
+
+test('the pane links to the desktop app only after its person saves the link of their own copy', async ($, on) => {
+  const files = new Map([
+    [CONFIG, ONE_JOURNAL],
+    [FEED, ONE_PAPER],
+  ])
+  const { clock } = machine(on, files)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const button = { type: 'Link', text: 'Open the desktop app' }
+  const run = (args: string) =>
+    $.command.run({ command: 'newsletter', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(await ui.find(button)).toBeUndefined()
+
+  // Only a page on claude.ai becomes a button.
+  const refused = await run('app https://example.com/page')
+  expect(refused.text).toMatch(/starts with https:\/\/claude\.ai\/artifact\//)
+  expect(JSON.parse(files.get(CONFIG) ?? '{}').settings.appUrl).toBeUndefined()
+
+  await run('app https://claude.ai/artifact/mine')
+  await clock.settle()
+  expect(JSON.parse(files.get(CONFIG) ?? '{}').settings.appUrl).toBe('https://claude.ai/artifact/mine')
+  expect((await ui.find(button))?.props.href).toBe('https://claude.ai/artifact/mine')
+  await ui.unmount()
+})
