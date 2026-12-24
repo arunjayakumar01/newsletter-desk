@@ -29,7 +29,14 @@ Answer `y` to add the marketplace, then pick a scope. The user scope is listed f
 
 It needs a recent Claude Code. It was checked on 2.1.352 and 2.1.353. On 2.1.282 the pane opens blank: run `claude update` and start a new session.
 
-To move to a newer version later, update the plugin the same way you installed it.
+To move to a newer version later, run both of these in a terminal, in this order, then start a new session:
+
+```
+claude plugin marketplace update newsletter-desk
+claude plugin update newsletter@newsletter-desk
+```
+
+`claude plugin update` on its own answers that the plugin is already at the latest version and changes nothing. Versions before 0.3.0 had an **Open the desktop app** button that opens as not found for everyone but the author; updating removes it.
 
 ## Use
 
@@ -44,12 +51,12 @@ The cover pictures draw in the Claude desktop app and in terminals that show ima
 
 ## The desktop app
 
-The same desk also comes as an app with its own window, on Mac, Windows and Linux. The app is a page kept in your own Claude account, and you make your copy once from the `app` folder of this repository. It has to be your own copy: Claude lets an app fetch live feeds only from a page in your own account.
+The same desk also comes as an app with its own window. The app is a page kept in your own Claude account, and you make your copy once from the `app` folder of this repository. It has to be your own copy: Claude lets an app fetch live feeds only from a page in your own account.
 
 1. In a Claude Code session, in the Claude desktop app's Code tab or in a terminal, say:
 
    ```
-   Clone https://github.com/arunjayakumar01/newsletter-desk into a new folder and follow its app/SETUP.md to make my own copy of the Newsletter desk app.
+   Clone https://github.com/arunjayakumar01/newsletter-desk into a new folder inside this one and follow its app/SETUP.md to make my own copy of the Newsletter desk app.
    ```
 
    Claude creates a private page in your account and gives you its link.
@@ -67,7 +74,7 @@ If the page shows no install button, it was opened in a browser: open its link i
 - **Files:** it keeps its source list, your company profile and its papers in `~/.claude/newsletter/` (`config.json`, `feed.json`, and saved briefings and pitch notes in `issues/`).
 - **Network:** it reads `api.crossref.org` for journals and the RSS address of each report source. It fetches only when you press Refresh, unless you pick a timer under Sources.
 - **Claude usage:** summaries, briefings and pitch notes are written only when you press their button, and they count toward your own usage.
-- **Systems:** macOS and Linux. It does not run on Windows yet.
+- **Systems:** the pane runs on macOS and Linux, and not on Windows yet. Claude installs the desktop app on Mac, Windows and Linux; this one has been run on a Mac only.
 
 Of the 128 sources, 105 have a feed. The other 23 are annual reports and magazines that publish no feed; they are listed but never fetched.
 
